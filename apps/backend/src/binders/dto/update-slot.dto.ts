@@ -1,4 +1,5 @@
-import { IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { LANGUAGES, VARIANTS } from '../card-attributes';
 
 export class UpdateSlotDto {
   @IsOptional()
@@ -13,4 +14,12 @@ export class UpdateSlotDto {
   @IsOptional()
   @IsString()
   condition?: string | null;
+
+  @IsOptional()
+  @IsIn(LANGUAGES)
+  language?: string | null;
+
+  @IsOptional()
+  @IsIn(VARIANTS)
+  variant?: string | null;
 }

@@ -14,6 +14,8 @@ import { BindersModule } from './binders/binders.module';
 import { WishlistModule } from './wishlist/wishlist.module';
 import { ChatModule } from './chat/chat.module';
 import { ScansModule } from './scans/scans.module';
+import { PricingModule } from './pricing/pricing.module';
+import { CollectionModule } from './collection/collection.module';
 
 @Module({
   imports: [
@@ -29,6 +31,8 @@ import { ScansModule } from './scans/scans.module';
     WishlistModule,
     ChatModule,
     ScansModule,
+    PricingModule,
+    CollectionModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

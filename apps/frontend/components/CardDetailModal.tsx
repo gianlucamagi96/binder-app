@@ -17,16 +17,8 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Panel } from "@/components/ui/Panel";
 import { Select } from "@/components/ui/Select";
-
-const CONDITION_OPTIONS = [
-  { value: "", label: "Non specificata" },
-  { value: "NM", label: "NM — Near Mint" },
-  { value: "EX", label: "EX — Excellent" },
-  { value: "GD", label: "GD — Good" },
-  { value: "LP", label: "LP — Light Played" },
-  { value: "PL", label: "PL — Played" },
-  { value: "PO", label: "PO — Poor" },
-];
+import { CardPricesSection } from "@/components/CardPricesSection";
+import { CardAttributeFields } from "@/components/CardAttributeFields";
 
 type Props = {
   card: FeaturedCard;
@@ -41,7 +33,7 @@ export function CardDetailModal({ card, onClose }: Props) {
   const [wishlists, setWishlists] = useState<WishlistSummary[] | null>(null);
   const [wishlistId, setWishlistId] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [condition, setCondition] = useState("");
+  const [attributes, setAttributes] = useState({ condition: "", language: "", variant: "" });
   const [busy, setBusy] = useState<"wishlist" | "binder" | null>(null);
   const [feedback, setFeedback] = useState<{ tone: "ok" | "error"; text: string } | null>(
     null,
@@ -123,7 +115,9 @@ export function CardDetailModal({ card, onClose }: Props) {
     try {
       const result = await addCardToBinder(binderId, card.id, {
         quantity,
-        condition: condition || null,
+        condition: attributes.condition || null,
+        language: attributes.language || null,
+        variant: attributes.variant || null,
       });
       const binderName = binders?.find((b) => b.id === binderId)?.name ?? "binder";
       setFeedback({
@@ -313,17 +307,7 @@ export function CardDetailModal({ card, onClose }: Props) {
                   onChange={(event) => setQuantity(Math.max(1, Number(event.target.value) || 1))}
                   className="font-mono"
                 />
-                <Select
-                  label="Condizione"
-                  value={condition}
-                  onChange={(event) => setCondition(event.target.value)}
-                >
-                  {CONDITION_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </Select>
+                <CardAttributeFields value={attributes} onChange={setAttributes} />
               </div>
 
               <Button
@@ -350,6 +334,12 @@ export function CardDetailModal({ card, onClose }: Props) {
             {feedback.text}
           </p>
         )}
+
+        <CardPricesSection
+          cardId={card.id}
+          filters={attributes}
+          onFiltersChange={(filters) => setAttributes((current) => ({ ...current, ...filters }))}
+        />
       </Panel>
     </div>
   );

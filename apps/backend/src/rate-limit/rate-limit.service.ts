@@ -28,6 +28,12 @@ export const RATE_LIMITS = {
     windowSeconds: 10 * 60,
     message: 'Hai fatto molte scansioni di fila. Riprova tra qualche minuto.',
   },
+  prices: {
+    name: 'prices',
+    limit: 120,
+    windowSeconds: 10 * 60,
+    message: 'Hai richiesto molti prezzi di fila. Riprova tra qualche minuto.',
+  },
   chat: {
     name: 'chat',
     limit: 30,

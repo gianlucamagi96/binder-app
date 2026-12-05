@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, Heart, Trash2 } from "lucide-react";
-import type { BinderSlot } from "@/lib/binders";
+import type { BinderSlot, SlotInput } from "@/lib/binders";
+import { BinderValueNote } from "@/components/BinderValueNote";
 import { addToWishlist, bulkWishlistFromBinder, ensureDefaultWishlistId } from "@/lib/wishlist";
 import { useBinderPage } from "@/hooks/useBinderPage";
 import { useSlotInsertOrchestrator } from "@/hooks/useSlotInsertOrchestrator";
@@ -84,9 +85,7 @@ export default function BinderDetailPage() {
     }
   }
 
-  async function handleSaveSlot(
-    input: { tcgdexCardId?: string | null; quantity?: number; condition?: string | null },
-  ) {
+  async function handleSaveSlot(input: SlotInput) {
     if (!editingSlot) return;
     const previous = editingSlot;
     const updated = await saveSlot(editingSlot.id, input);
@@ -112,6 +111,14 @@ export default function BinderDetailPage() {
           ) : state.status === "loading" ? (
             <Skeleton className="h-8 w-48" />
           ) : null}
+          {state.status === "ready" && (
+            <BinderValueNote
+              binderId={state.binder.id}
+              version={state.binder.page.slots
+                .map((s) => `${s.tcgdexCardId}:${s.quantity}:${s.variant}`)
+                .join()}
+            />
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {state.status === "ready" &&

@@ -155,6 +155,9 @@ model BinderSlot {
   tcgdexCardId String?
   quantity     Int     @default(0)
   condition    String?
+  // Sigla della lingua (IT, EN, ...) e variante di stampa (normal, holo, ...).
+  language     String?
+  variant      String?
 
   @@unique([pageId, position])
 }

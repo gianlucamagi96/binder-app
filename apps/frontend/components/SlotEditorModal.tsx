@@ -3,30 +3,16 @@
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { API_URL } from "@/lib/auth";
-import type { BinderSlot, CardSearchResult } from "@/lib/binders";
+import type { BinderSlot, CardSearchResult, SlotInput } from "@/lib/binders";
+import { CardAttributeFields } from "@/components/CardAttributeFields";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
 import { Panel } from "@/components/ui/Panel";
-
-const CONDITION_OPTIONS = [
-  { value: "", label: "Non specificata" },
-  { value: "NM", label: "NM — Near Mint" },
-  { value: "EX", label: "EX — Excellent" },
-  { value: "GD", label: "GD — Good" },
-  { value: "LP", label: "LP — Light Played" },
-  { value: "PL", label: "PL — Played" },
-  { value: "PO", label: "PO — Poor" },
-];
 
 type Props = {
   slot: BinderSlot;
   onClose: () => void;
-  onSave: (input: {
-    tcgdexCardId?: string | null;
-    quantity?: number;
-    condition?: string | null;
-  }) => Promise<void>;
+  onSave: (input: SlotInput) => Promise<void>;
 };
 
 export function SlotEditorModal({ slot, onClose, onSave }: Props) {
@@ -39,7 +25,11 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
       : null,
   );
   const [quantity, setQuantity] = useState(slot.quantity || 1);
-  const [condition, setCondition] = useState(slot.condition ?? "");
+  const [attributes, setAttributes] = useState({
+    condition: slot.condition ?? "",
+    language: slot.language ?? "",
+    variant: slot.variant ?? "",
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,7 +73,13 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await onSave({ tcgdexCardId: selected.id, quantity, condition: condition || null });
+      await onSave({
+        tcgdexCardId: selected.id,
+        quantity,
+        condition: attributes.condition || null,
+        language: attributes.language || null,
+        variant: attributes.variant || null,
+      });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossibile salvare la carta in questo slot");
@@ -215,7 +211,7 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
         )}
 
         {selected && (
-          <div className="flex gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <Input
               label="Quantità"
               id="quantity"
@@ -226,18 +222,7 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
               onChange={(e) => setQuantity(Number(e.target.value))}
               className="w-full font-mono"
             />
-            <Select
-              label="Condizione"
-              id="condition"
-              value={condition}
-              onChange={(e) => setCondition(e.target.value)}
-            >
-              {CONDITION_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
+            <CardAttributeFields value={attributes} onChange={setAttributes} />
           </div>
         )}
 

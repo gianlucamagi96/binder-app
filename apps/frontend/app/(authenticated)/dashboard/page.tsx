@@ -7,6 +7,7 @@ import { API_URL } from "@/lib/auth";
 import type { Expansion, FeaturedCard } from "@/lib/catalog";
 import { ExpansionTile } from "@/components/ExpansionTile";
 import { Card } from "@/components/Card";
+import { CollectionValueCard } from "@/components/CollectionValueCard";
 import { PageContainer, PageHeader } from "@/components/PageContainer";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -78,6 +79,8 @@ export default function DashboardPage() {
           </Button>
         }
       />
+
+      <CollectionValueCard />
 
       <section className="relative overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-sm sm:p-6">
         <div

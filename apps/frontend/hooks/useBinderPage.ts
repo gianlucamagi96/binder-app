@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BinderDetail, BinderSlot } from "@/lib/binders";
+import type { BinderDetail, BinderSlot, SlotInput } from "@/lib/binders";
 import { AFTER_PAGE_FLIP_MS, delay } from "@/lib/slot-insert";
 
 type State =
@@ -120,7 +120,7 @@ export function useBinderPage(binderId: string) {
   const saveSlot = useCallback(
     async (
       slotId: string,
-      input: { tcgdexCardId?: string | null; quantity?: number; condition?: string | null },
+      input: SlotInput,
     ): Promise<BinderSlot> => {
       const res = await fetch(`/api/binders/${binderId}/slots/${slotId}`, {
         method: "PATCH",

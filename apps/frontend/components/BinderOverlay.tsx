@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import type { FeaturedCard } from "@/lib/catalog";
-import type { BinderListItem, BinderSlot } from "@/lib/binders";
+import type { BinderListItem, BinderSlot, SlotInput } from "@/lib/binders";
 import { useBinderPage } from "@/hooks/useBinderPage";
 import { useSlotInsertOrchestrator } from "@/hooks/useSlotInsertOrchestrator";
 import { BinderPageNavigator } from "@/components/BinderPageNavigator";
@@ -55,11 +55,7 @@ export function BinderOverlay({
     }
   }
 
-  async function handleSaveSlot(input: {
-    tcgdexCardId?: string | null;
-    quantity?: number;
-    condition?: string | null;
-  }) {
+  async function handleSaveSlot(input: SlotInput) {
     if (!editingSlot) return;
     const previous = editingSlot;
     const updated = await saveSlot(editingSlot.id, input);

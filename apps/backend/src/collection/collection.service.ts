@@ -1,0 +1,156 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { TcgdexService } from '../catalog/tcgdex.service';
+import { MarketService } from '../pricing/market.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { readImportRows, toCsv, type ImportRow, type RowError } from './csv';
+import { planImport } from './import-plan';
+import { findDuplicates, summarizeBinder, type BinderInput } from './valuation';
+
+const MAX_IMPORT_ROWS = 500;
+
+const slotData = (row: ImportRow) => ({
+  tcgdexCardId: row.cardId,
+  quantity: row.quantity,
+  condition: row.condition,
+  language: row.language,
+  variant: row.variant,
+});
+
+@Injectable()
+export class CollectionService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly market: MarketService,
+    private readonly tcgdex: TcgdexService,
+  ) {}
+
+  async summary(userId: string) {
+    const binders = await this.loadBinders(userId);
+    const cards = await this.market.getCards(
+      binders.flatMap((b) =>
+        b.slots.flatMap((s) =>
+          s.tcgdexCardId && (s.quantity > 0 || b.type === 'EXPANSION' || b.type === 'ARTIST')
+            ? [s.tcgdexCardId]
+            : [],
+        ),
+      ),
+    );
+    const summaries = binders.map((b) => summarizeBinder(b, cards));
+    return {
+      value: Math.round(summaries.reduce((t, b) => t + b.value, 0) * 100) / 100,
+      copies: summaries.reduce((t, b) => t + b.copies, 0),
+      unpriced: summaries.reduce((t, b) => t + b.unpriced, 0),
+      binders: summaries,
+    };
+  }
+
+  async duplicates(userId: string) {
+    const binders = await this.loadBinders(userId);
+    return findDuplicates(binders, await this.ownedCards(binders));
+  }
+
+  async exportCsv(userId: string): Promise<string> {
+    const binders = await this.loadBinders(userId);
+    const cards = await this.ownedCards(binders);
+    return toCsv(
+      binders.flatMap((binder) =>
+        binder.slots.flatMap((s) => {
+          if (!s.tcgdexCardId || s.quantity < 1) return [];
+          const card = cards.get(s.tcgdexCardId);
+          return [[
+            binder.name, s.tcgdexCardId, card?.name ?? '', card?.setName ?? '',
+            card?.localId ?? '', s.quantity, s.condition ?? '', s.language ?? '', s.variant ?? '',
+          ]];
+        }),
+      ),
+    );
+  }
+
+  async importCsv(userId: string, binderId: string, content: string) {
+    const binder = await this.prisma.binder.findFirst({
+      where: { id: binderId, userId },
+      include: {
+        pages: {
+          orderBy: { pageNumber: 'asc' },
+          include: { slots: { orderBy: { position: 'asc' } } },
+        },
+      },
+    });
+    if (!binder) throw new NotFoundException('Binder non trovato');
+
+    const parsed = readImportRows(content);
+    if (parsed.rows.length > MAX_IMPORT_ROWS) {
+      throw new BadRequestException(`Massimo ${MAX_IMPORT_ROWS} carte per importazione`);
+    }
+
+    // Si importano solo carte che esistono nel catalogo fisico.
+    const known = await this.market.getCards(parsed.rows.map((r) => r.cardId));
+    const rows: ImportRow[] = [];
+    const errors: RowError[] = [...parsed.errors];
+    const rejected: string[] = [];
+    for (const row of parsed.rows) {
+      if (!known.has(row.cardId) || (await this.tcgdex.isExcludedCard(row.cardId))) {
+        rejected.push(row.cardId);
+      } else rows.push(row);
+    }
+
+    const { updates, overflow } = planImport(binder.pages.flatMap((p) => p.slots), rows);
+    const perPage = binder.rows * binder.cols;
+    const lastPage = binder.pages.at(-1)?.pageNumber ?? 0;
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const { slotId, row } of updates) {
+        await tx.binderSlot.update({ where: { id: slotId }, data: slotData(row) });
+      }
+      for (let start = 0, n = 1; start < overflow.length; start += perPage, n += 1) {
+        const chunk = overflow.slice(start, start + perPage);
+        await tx.binderPage.create({
+          data: {
+            binderId,
+            pageNumber: lastPage + n,
+            slots: {
+              create: Array.from({ length: perPage }, (_, position) => ({
+                position,
+                ...(chunk[position] ? slotData(chunk[position]) : {}),
+              })),
+            },
+          },
+        });
+      }
+    }, { timeout: 30_000 });
+
+    return {
+      imported: updates.length + overflow.length,
+      pagesAdded: Math.ceil(overflow.length / perPage),
+      errors,
+      rejected,
+    };
+  }
+
+  private async loadBinders(userId: string): Promise<BinderInput[]> {
+    const binders = await this.prisma.binder.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        pages: {
+          orderBy: { pageNumber: 'asc' },
+          include: { slots: { orderBy: { position: 'asc' } } },
+        },
+      },
+    });
+    return binders.map((b) => ({
+      id: b.id,
+      name: b.name,
+      type: b.type,
+      slots: b.pages.flatMap((p) => p.slots),
+    }));
+  }
+
+  private ownedCards(binders: BinderInput[]) {
+    return this.market.getCards(
+      binders.flatMap((b) =>
+        b.slots.flatMap((s) => (s.tcgdexCardId && s.quantity > 0 ? [s.tcgdexCardId] : [])),
+      ),
+    );
+  }
+}

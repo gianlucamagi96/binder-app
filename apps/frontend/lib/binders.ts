@@ -22,7 +22,17 @@ export type BinderSlot = {
   tcgdexCardId: string | null;
   quantity: number;
   condition: string | null;
+  language: string | null;
+  variant: string | null;
   card: FeaturedCard | null;
+};
+
+export type SlotInput = {
+  tcgdexCardId?: string | null;
+  quantity?: number;
+  condition?: string | null;
+  language?: string | null;
+  variant?: string | null;
 };
 
 export type BinderDetail = {
@@ -75,7 +85,7 @@ export async function fetchBinderPage(
 async function patchSlot(
   binderId: string,
   slotId: string,
-  input: { tcgdexCardId?: string | null; quantity?: number; condition?: string | null },
+  input: SlotInput,
 ): Promise<BinderSlot> {
   const res = await fetch(`/api/binders/${binderId}/slots/${slotId}`, {
     method: "PATCH",
@@ -103,10 +113,14 @@ export type AddCardToBinderResult = {
 export async function addCardToBinder(
   binderId: string,
   tcgdexCardId: string,
-  options?: { quantity?: number; condition?: string | null; expandIfFull?: boolean },
+  options?: Omit<SlotInput, "tcgdexCardId"> & { expandIfFull?: boolean },
 ): Promise<AddCardToBinderResult> {
   const quantity = Math.max(1, options?.quantity ?? 1);
-  const condition = options?.condition ?? null;
+  const attributes = {
+    condition: options?.condition ?? null,
+    language: options?.language ?? null,
+    variant: options?.variant ?? null,
+  };
 
   const first = await fetchBinderPage(binderId, 1);
   const totalPages = Math.max(first.totalPages, 1);
@@ -117,7 +131,7 @@ export async function addCardToBinder(
     if (match) {
       const slot = await patchSlot(binderId, match.id, {
         quantity: Math.max(match.quantity, quantity),
-        condition,
+        ...attributes,
       });
       return { slot, pageNumber, mode: "checklist" };
     }
@@ -130,7 +144,7 @@ export async function addCardToBinder(
       const slot = await patchSlot(binderId, empty.id, {
         tcgdexCardId,
         quantity,
-        condition,
+        ...attributes,
       });
       return { slot, pageNumber, mode: "empty" };
     }
@@ -141,7 +155,7 @@ export async function addCardToBinder(
     if (created.ok) {
       return addCardToBinder(binderId, tcgdexCardId, {
         quantity,
-        condition,
+        ...attributes,
         expandIfFull: false,
       });
     }

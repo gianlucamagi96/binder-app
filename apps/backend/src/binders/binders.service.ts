@@ -259,6 +259,8 @@ export class BindersService {
         tcgdexCardId: slot.tcgdexCardId,
         quantity: slot.quantity,
         condition: slot.condition,
+        language: slot.language,
+        variant: slot.variant,
         card: slot.tcgdexCardId
           ? await this.tcgdexService.getCardDetail(slot.tcgdexCardId)
           : null,
@@ -333,6 +335,8 @@ export class BindersService {
       tcgdexCardId?: string | null;
       quantity?: number;
       condition?: string | null;
+      language?: string | null;
+      variant?: string | null;
     } = {};
 
     if (dto.tcgdexCardId && (await this.tcgdexService.isExcludedCard(dto.tcgdexCardId))) {
@@ -345,6 +349,8 @@ export class BindersService {
         // non ha senso "possedere 3 copie" di una busta vuota.
         data.quantity = 0;
         data.condition = null;
+        data.language = null;
+        data.variant = null;
       }
     }
     if (dto.quantity !== undefined) {
@@ -352,6 +358,12 @@ export class BindersService {
     }
     if (dto.condition !== undefined) {
       data.condition = dto.condition;
+    }
+    if (dto.language !== undefined) {
+      data.language = dto.language;
+    }
+    if (dto.variant !== undefined) {
+      data.variant = dto.variant;
     }
 
     const updated = await this.prisma.binderSlot.update({
@@ -365,6 +377,8 @@ export class BindersService {
       tcgdexCardId: updated.tcgdexCardId,
       quantity: updated.quantity,
       condition: updated.condition,
+      language: updated.language,
+      variant: updated.variant,
       card: updated.tcgdexCardId
         ? await this.tcgdexService.getCardDetail(updated.tcgdexCardId)
         : null,
