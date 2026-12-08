@@ -1,10 +1,13 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { Heart, Plus } from "lucide-react";
-import type { BinderSlot } from "@/lib/binders";
+import { Check, Heart, Plus } from "lucide-react";
+import type { BinderSlot, SlotOwnership } from "@/lib/binders";
 import { slotState } from "@/lib/binders";
+import { displayName } from "@/lib/catalog";
 import type { SlotInsertAnimation } from "@/lib/slot-insert";
+import { cn } from "@/lib/cn";
+import { CardImage } from "@/components/cards/CardImage";
 
 type Props = {
   slot: BinderSlot;
@@ -13,7 +16,13 @@ type Props = {
   wishlistPending?: boolean;
   insertAnimation?: SlotInsertAnimation | null;
   onInsertComplete?: () => void;
+  /** Attenuato dal filtro "evidenzia" della toolbar. */
+  dimmed?: boolean;
+  /** Spunta posseduta/mancante e modalità "Segna". */
+  ownership?: SlotOwnership;
 };
+
+const CARD_SIZES = "(min-width: 1280px) 10rem, (min-width: 768px) 12rem, 30vw";
 
 export function BinderSlotCell({
   slot,
@@ -22,54 +31,59 @@ export function BinderSlotCell({
   wishlistPending = false,
   insertAnimation = null,
   onInsertComplete,
+  dimmed = false,
+  ownership,
 }: Props) {
   const reduceMotion = useReducedMotion();
   const state = slotState(slot);
   const isInserting = insertAnimation?.slotId === slot.id;
   const showWishlist = state === "missing" && !isInserting && onAddToWishlist && slot.tcgdexCardId;
 
-  // Durante l'inserimento la busta resta "vuota" e la carta scende dall'alto.
+  // Durante l'inserimento la tasca resta vuota e la carta scende dall'alto.
   const showCardFace = !isInserting && state !== "empty" && slot.card;
+  const name = slot.card ? displayName(slot.card) : "carta";
+  const markMode = Boolean(ownership?.markMode);
+  const ownedPending = Boolean(ownership?.pendingSlotIds.has(slot.id));
+  const showOwnedToggle = Boolean(ownership) && state !== "empty" && !isInserting;
   const label =
-    (isInserting ? insertAnimation?.name : null) ??
-    slot.card?.name ??
-    (state === "empty" ? "Slot vuoto" : null);
+    state === "empty"
+      ? "Slot vuoto: aggiungi una carta"
+      : markMode
+        ? state === "missing"
+          ? `${name} — mancante: tocca per segnare «Ce l'ho»`
+          : `${name} — ce l'hai: tocca per segnarla mancante`
+        : state === "missing"
+          ? `${name} — mancante`
+          : `${name}${slot.quantity > 1 ? ` — ${slot.quantity} copie` : ""}`;
 
   return (
-    <div className="group relative flex flex-col gap-1.5">
+    <div
+      className={cn(
+        "group relative transition-opacity duration-200",
+        dimmed && "opacity-25 hover:opacity-100 focus-within:opacity-100",
+      )}
+    >
       <button
         type="button"
         onClick={onClick}
-        aria-label={
-          state === "empty"
-            ? "Aggiungi una carta a questo slot"
-            : `Dettaglio ${slot.card?.name ?? "carta"}`
-        }
-        className="relative min-h-[44px] w-full text-left transition-transform duration-150 active:scale-[0.98]"
+        aria-label={label}
+        title={label}
+        className="relative block w-full rounded-[6%/4.3%] text-left transition-transform duration-150 active:scale-[0.98] focus-visible:outline-offset-4"
       >
-        {/* Busta: apertura sul lato superiore, bordi laterali/fondo chiusi. */}
+        {/* Tasca: cornice chiara come un top loader, apertura in alto. */}
         <div
-          className={`relative aspect-[5/7] overflow-hidden rounded-[var(--radius-md)] border border-border-strong bg-[color-mix(in_oklab,var(--color-surface)_70%,#000_30%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),inset_0_-8px_16px_rgba(0,0,0,0.35)] ${
+          className={cn(
+            "relative aspect-[5/7] overflow-hidden rounded-[6%/4.3%] transition-[box-shadow,background-color] duration-200",
             state === "empty" && !isInserting
-              ? "border-dashed border-border-strong"
-              : "border-solid"
-          }`}
+              ? "border border-dashed border-white/[0.12] bg-black/20 group-hover:border-accent-text/50 group-hover:bg-accent-soft"
+              : "bg-white/[0.07] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1),0_6px_14px_-6px_rgba(0,0,0,0.6)] group-hover:bg-white/[0.12]",
+          )}
         >
-          {/* Labbro superiore = apertura della busta */}
-          <div
-            className="pointer-events-none absolute inset-x-0 top-0 z-20 h-2.5 bg-gradient-to-b from-black/45 via-black/15 to-transparent"
-            aria-hidden
-          />
-          <div
-            className="pointer-events-none absolute inset-x-[10%] top-0 z-20 h-[2px] rounded-b-full bg-border-strong/80 shadow-[0_1px_2px_rgba(0,0,0,0.4)]"
-            aria-hidden
-          />
-
-          {/* Area interna: overflow hidden così la carta "entra" nella busta */}
-          <div className="absolute inset-[4px] overflow-hidden rounded-[calc(var(--radius-md)-2px)] bg-background/40">
+          {/* Area interna: overflow hidden così la carta "entra" nella tasca */}
+          <div className="card-radius absolute inset-[3.5%] overflow-hidden">
             {isInserting && (
               <motion.div
-                className="absolute inset-0 z-10 flex items-center justify-center will-change-transform"
+                className="absolute inset-0 z-10 will-change-transform"
                 initial={
                   reduceMotion
                     ? { y: "0%", opacity: 1 }
@@ -79,7 +93,7 @@ export function BinderSlotCell({
                   reduceMotion
                     ? { y: "0%", opacity: 1, rotate: 0 }
                     : {
-                        // Slide lungo dall'alto, poi un ultimo affondo nella busta.
+                        // Slide lungo dall'alto, poi un ultimo affondo nella tasca.
                         y: ["-140%", "10%", "0%"],
                         opacity: [0.8, 1, 1],
                         rotate: [-3, 0.6, 0],
@@ -99,10 +113,11 @@ export function BinderSlotCell({
                 }
                 onAnimationComplete={() => onInsertComplete?.()}
               >
-                <CardFace
+                <CardImage
+                  src={insertAnimation!.image}
                   name={insertAnimation!.name}
-                  image={insertAnimation!.image}
-                  grayscale={false}
+                  sizes={CARD_SIZES}
+                  priority
                 />
               </motion.div>
             )}
@@ -110,7 +125,7 @@ export function BinderSlotCell({
             {!isInserting && state === "empty" && (
               <div className="flex h-full w-full items-center justify-center text-foreground-muted transition-colors duration-150 group-hover:text-accent-text">
                 <Plus
-                  className="h-6 w-6 opacity-45 transition-opacity duration-150 group-hover:opacity-100"
+                  className="h-6 w-6 opacity-40 transition-opacity duration-150 group-hover:opacity-100"
                   strokeWidth={1.75}
                   aria-hidden
                 />
@@ -119,31 +134,69 @@ export function BinderSlotCell({
 
             {showCardFace && (
               <div
-                className={`absolute inset-0 ${
-                  state === "missing" ? "opacity-70 grayscale" : ""
-                } transition-[filter,opacity] duration-200 group-hover:opacity-100 group-hover:grayscale-0`}
+                className={cn(
+                  "absolute inset-0 transition-[filter,opacity] duration-200",
+                  state === "missing" &&
+                    "opacity-45 grayscale group-hover:opacity-100 group-hover:grayscale-0",
+                )}
               >
-                <CardFace
-                  name={slot.card!.name}
-                  image={slot.card!.image}
-                  grayscale={false}
-                />
+                <CardImage src={slot.card!.image} name={slot.card!.name} sizes={CARD_SIZES} />
               </div>
             )}
           </div>
 
-          {/* Cornice frontale della busta (lati + fondo) */}
-          <div
-            className="pointer-events-none absolute inset-0 z-30 rounded-[var(--radius-md)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.04),inset_3px_0_8px_rgba(0,0,0,0.2),inset_-3px_0_8px_rgba(0,0,0,0.2),inset_0_-6px_12px_rgba(0,0,0,0.28)]"
-            aria-hidden
-          />
+          {/* Riflesso della plastica, solo sulle tasche piene. */}
+          {state !== "empty" && (
+            <div
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.08] via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+              aria-hidden
+            />
+          )}
         </div>
       </button>
 
-      {label && state !== "empty" && !isInserting && (
-        <p className="truncate px-0.5 text-center text-[11px] font-medium text-foreground-muted">
-          {label}
-        </p>
+      {showOwnedToggle && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            ownership!.onToggle(slot);
+          }}
+          disabled={ownedPending}
+          aria-pressed={state === "owned"}
+          aria-label={
+            state === "owned"
+              ? `${name}: ce l'hai. Segna come mancante`
+              : `${name}: mancante. Segna «Ce l'ho»`
+          }
+          title={state === "owned" ? "Ce l'hai · segna come mancante" : "Ce l'ho"}
+          className={cn(
+            "absolute left-1.5 top-1.5 z-20 inline-flex h-7 w-7 items-center justify-center rounded-full border shadow-sm backdrop-blur transition-[opacity,transform,background-color] duration-150 active:scale-95 disabled:cursor-wait",
+            state === "owned"
+              ? "border-success/40 bg-success text-background hover:bg-success/85"
+              : "border-dashed border-white/40 bg-black/65 text-white/80 hover:border-solid hover:bg-black/85 hover:text-white",
+            // Fuori dalla modalità "Segna" compare al passaggio del mouse; sui
+            // touch si usa la modalità "Segna".
+            !markMode &&
+              "pointer-events-none opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:hover)]:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100",
+            ownedPending && "opacity-70",
+          )}
+        >
+          {state === "owned" ? (
+            <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+          ) : (
+            <Plus className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
+          )}
+        </button>
+      )}
+
+      {state === "owned" && slot.quantity > 1 && !isInserting && (
+        <span
+          className="pointer-events-none absolute bottom-1.5 right-1.5 z-10 rounded-full border border-white/10 bg-black/75 px-1.5 py-px font-mono text-[10px] font-medium tabular-nums text-white shadow-sm backdrop-blur"
+          aria-hidden
+        >
+          ×{slot.quantity}
+        </span>
       )}
 
       {showWishlist && (
@@ -154,40 +207,13 @@ export function BinderSlotCell({
             onAddToWishlist(slot);
           }}
           disabled={wishlistPending}
-          aria-label={`Aggiungi ${slot.card?.name ?? "carta"} alla wishlist`}
-          className="absolute right-1 top-1 z-40 inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-accent-text shadow-sm transition-[opacity,transform,background-color] duration-150 hover:bg-accent-soft active:scale-95 disabled:opacity-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+          aria-label={`Aggiungi ${name} alla wishlist`}
+          title={`Aggiungi ${name} alla wishlist`}
+          className="absolute right-1.5 top-1.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background/90 text-accent-text shadow-sm backdrop-blur transition-[opacity,transform,background-color] duration-150 hover:bg-accent-soft active:scale-95 disabled:opacity-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
         >
           <Heart className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
         </button>
       )}
-    </div>
-  );
-}
-
-function CardFace({
-  name,
-  image,
-  grayscale,
-}: {
-  name: string;
-  image: string | null;
-  grayscale: boolean;
-}) {
-  if (image) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={image}
-        alt={name}
-        className={`h-full w-full object-contain ${grayscale ? "grayscale" : ""}`}
-        draggable={false}
-      />
-    );
-  }
-
-  return (
-    <div className="flex h-full w-full items-center justify-center bg-surface px-2 text-center text-[10px] font-medium text-foreground-muted">
-      {name}
     </div>
   );
 }

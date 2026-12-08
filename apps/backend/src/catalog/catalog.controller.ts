@@ -4,6 +4,7 @@ import { PaginationQueryDto } from './dto/pagination-query.dto';
 import { SearchQueryDto } from './dto/search-query.dto';
 import { ExpansionsQueryDto } from './dto/expansions-query.dto';
 import { IdentifyCardsQueryDto } from './dto/identify-cards-query.dto';
+import { LanguageQueryDto } from './dto/language-query.dto';
 
 const DEFAULT_EXPANSIONS_LIMIT = 10;
 const DEFAULT_FEATURED_LIMIT = 12;
@@ -20,6 +21,7 @@ export class CatalogController {
       query.limit ?? DEFAULT_CATALOG_EXPANSIONS_LIMIT,
       query.cursor,
       query.q,
+      query.lang,
     );
   }
 
@@ -31,8 +33,8 @@ export class CatalogController {
   }
 
   @Get('expansions/:id')
-  getExpansionDetail(@Param('id') id: string) {
-    return this.tcgdexService.getExpansionDetail(id);
+  getExpansionDetail(@Param('id') id: string, @Query() query: LanguageQueryDto) {
+    return this.tcgdexService.getExpansionDetail(id, query.lang);
   }
 
   @Get('cards/featured')
@@ -53,6 +55,15 @@ export class CatalogController {
       query.q,
       query.limit ?? DEFAULT_SEARCH_LIMIT,
       query.page ?? 1,
+      query.lang,
+      {
+        sort: query.sort,
+        setIds: query.set
+          ?.split(',')
+          .map((id) => id.trim())
+          .filter(Boolean)
+          .slice(0, 20),
+      },
     );
   }
 

@@ -14,6 +14,8 @@ const LANGUAGE_TERMS: Record<Language, { pattern: RegExp; search: string[] }> = 
   ES: { pattern: /\b(esp|spa|spanish|spagnol[oa]|espa[nñ]ol)\b/i, search: ['esp', 'spagnolo', 'español'] },
   PT: { pattern: /\b(pt|portuguese|portoghese|portugu[eê]s)(?![a-zê])/i, search: ['pt', 'portoghese'] },
   JA: { pattern: /\b(jp|jpn|jap|japan|japanese|giapponese)\b/i, search: ['jap', 'giapponese', 'japanese'] },
+  // Anche "T-Chinese"/"S-Chinese" come su Cardmarket, e 中文/繁中 nei titoli asiatici.
+  ZH: { pattern: /\b(chn|chinese|cinese)\b|中文|繁中|繁體|简中|簡中/i, search: ['chinese', 'cinese'] },
 };
 
 const REVERSE = /\breverse\b/i;

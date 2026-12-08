@@ -13,7 +13,53 @@ export type BinderInput = {
   name: string;
   type: string;
   slots: OwnedSlot[];
+  /** Le tasche che contano per valore, copie e doppioni (vedi countableBinders). */
+  countedSlots?: OwnedSlot[];
+  /** Copie possedute qui ma contate in un altro binder. */
+  alsoElsewhere?: number;
 };
+
+/**
+ * Posseduta/mancante è unico per carta: la stessa carta segnata in più binder
+ * (e sempre in "Le mie carte") è la stessa copia, non una in più. Nei conti
+ * ogni carta sta in un binder solo: quello con più copie, a parità un binder
+ * diverso da "Le mie carte", poi il primo dell'elenco. Il completamento dei
+ * checklist resta calcolato su tutte le tasche.
+ */
+export function countableBinders(binders: BinderInput[]): BinderInput[] {
+  const copiesIn = (binder: BinderInput, cardId: string) =>
+    binder.slots.reduce(
+      (total, s) => (s.tcgdexCardId === cardId && s.quantity >= 1 ? total + s.quantity : total),
+      0,
+    );
+  const home = new Map<string, { index: number; copies: number; collection: boolean }>();
+  binders.forEach((binder, index) => {
+    const collection = binder.type === 'COLLECTION';
+    for (const slot of binder.slots) {
+      if (!slot.tcgdexCardId || slot.quantity < 1) continue;
+      const current = home.get(slot.tcgdexCardId);
+      if (current?.index === index) continue;
+      const copies = copiesIn(binder, slot.tcgdexCardId);
+      const better =
+        !current ||
+        copies > current.copies ||
+        (copies === current.copies && current.collection && !collection);
+      if (better) home.set(slot.tcgdexCardId, { index, copies, collection });
+    }
+  });
+
+  return binders.map((binder, index) => {
+    const countedSlots: OwnedSlot[] = [];
+    let alsoElsewhere = 0;
+    for (const slot of binder.slots) {
+      const counted =
+        !slot.tcgdexCardId || slot.quantity < 1 || home.get(slot.tcgdexCardId)?.index === index;
+      if (counted) countedSlots.push(slot);
+      else alsoElsewhere += slot.quantity;
+    }
+    return { ...binder, countedSlots, alsoElsewhere };
+  });
+}
 
 // La reverse segue il prezzo foil di Cardmarket; le altre varianti la
 // tendenza base. Lingua e condizione non cambiano la stima: la fonte non le
@@ -31,10 +77,13 @@ export function summarizeBinder(binder: BinderInput, cards: Map<string, MarketCa
   const filled = binder.slots.filter((s) => s.tcgdexCardId);
   const owned = filled.filter((s) => s.quantity >= 1);
   const missing = isChecklist ? filled.filter((s) => s.quantity === 0) : [];
+  const counted = (binder.countedSlots ?? binder.slots).filter(
+    (s) => s.tcgdexCardId && s.quantity >= 1,
+  );
 
   let value = 0;
   let unpriced = 0;
-  for (const slot of owned) {
+  for (const slot of counted) {
     const price = unitPrice(cards.get(slot.tcgdexCardId!), slot.variant);
     if (price === null) unpriced += slot.quantity;
     else value += price * slot.quantity;
@@ -52,9 +101,10 @@ export function summarizeBinder(binder: BinderInput, cards: Map<string, MarketCa
     id: binder.id,
     name: binder.name,
     type: binder.type,
-    copies: owned.reduce((total, s) => total + s.quantity, 0),
+    copies: counted.reduce((total, s) => total + s.quantity, 0),
     value: cents(value),
     unpriced,
+    ...(binder.alsoElsewhere ? { alsoElsewhere: binder.alsoElsewhere } : {}),
     checklist: isChecklist
       ? {
           owned: owned.length,
@@ -72,7 +122,7 @@ export function summarizeBinder(binder: BinderInput, cards: Map<string, MarketCa
 export function findDuplicates(binders: BinderInput[], cards: Map<string, MarketCard>) {
   const groups = new Map<string, { slot: OwnedSlot; quantity: number; binders: Set<string> }>();
   for (const binder of binders) {
-    for (const slot of binder.slots) {
+    for (const slot of binder.countedSlots ?? binder.slots) {
       if (!slot.tcgdexCardId || slot.quantity < 1) continue;
       const key = [slot.tcgdexCardId, slot.variant, slot.language, slot.condition].join('|');
       const group = groups.get(key) ?? { slot, quantity: 0, binders: new Set<string>() };

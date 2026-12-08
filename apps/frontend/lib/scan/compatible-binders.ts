@@ -5,7 +5,7 @@ export async function listCompatibleBinders(
 ): Promise<BinderListItem[]> {
   const binders = await fetchBinders();
   const loose = binders.filter((binder) => {
-    if (binder.type === "FREE") return true;
+    if (binder.type === "FREE" || binder.type === "COLLECTION") return true;
     if (binder.type === "GAME") {
       return binder.tcgGameCode === "pokemon" || binder.tcgGameCode === null;
     }

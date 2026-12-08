@@ -13,6 +13,7 @@ Stato al 22 novembre 2026. Le voci "Da fare" sono proposte da validare, non impe
 - [x] Autenticazione, catalogo (TCGdex), binder e wishlist
 - [x] Dashboard e navigazione per pagine del binder
 - [x] Catalogo: in evidenza solo i set con artwork
+- [x] Posseduta/mancante unico per carta: «Le mie carte» e tutti i binder restano allineati (`npm run sync:ownership` per i dati esistenti); nel valore e nei doppioni ogni carta conta una volta
 
 ### Sicurezza account
 - [x] Sessioni per dispositivo
@@ -28,6 +29,10 @@ Stato al 22 novembre 2026. Le voci "Da fare" sono proposte da validare, non impe
 
 ### Catalogo
 - [x] Esclusione di Pokémon TCG Pocket (carte solo digitali) da catalogo, binder e wishlist, con script di pulizia dei dati esistenti
+- [x] Nomi inglesi di carte ed espansioni giapponesi e cinesi, con l'originale sotto
+- [x] Supplementi alle carte che mancano su TCGdex, rigenerabili con gli script in `apps/backend/scripts/`: giapponese (`generate-ja-supplement.js`, type-null + Limitless) e cinese tradizionale (`generate-zh-tw-supplement.js`, type-null)
+- [x] Catalogo in cinese semplificato (`generate-zh-cn-catalog.js`, dataset CC0 zsjy947/PTCG-card-data), con immagini della stessa carta giapponese o, per le rarità base, della carta internazionale equivalente
+- [x] Loghi delle espansioni che TCGdex non ha (`generate-set-logos.js`): pokemontcg.io per l'inglese, Scrydex per il giapponese (collegati per nome giapponese); le espansioni cinesi usano il logo della stessa espansione giapponese
 
 ## In corso / Prossimi passi immediati
 

@@ -10,6 +10,14 @@ describe('matchesFilters', () => {
     expect(matchesFilters('Pikachu 025/165 Français', { language: 'FR' })).toBe(true);
   });
 
+  it('riconosce le carte cinesi', () => {
+    expect(matchesFilters('Pikachu ex S8b T-Chinese', { language: 'ZH' })).toBe(true);
+    expect(matchesFilters('Charizard VMAX Chinese Pokemon card', { language: 'ZH' })).toBe(true);
+    expect(matchesFilters('寶可夢 皮卡丘 繁中 S8b', { language: 'ZH' })).toBe(true);
+    expect(matchesFilters('Pikachu ex S8b Japanese', { language: 'ZH' })).toBe(false);
+    expect(matchesFilters('Pikachu ex S8b Chinese Japanese', { language: 'ZH' })).toBe(false);
+  });
+
   it('distingue le varianti', () => {
     const reverse = 'Pikachu 025/165 Reverse Holo';
     expect(matchesFilters(reverse, { variant: 'reverse' })).toBe(true);

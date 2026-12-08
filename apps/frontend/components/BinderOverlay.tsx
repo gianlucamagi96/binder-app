@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { X } from "lucide-react";
 import type { FeaturedCard } from "@/lib/catalog";
 import type { BinderListItem, BinderSlot, SlotInput } from "@/lib/binders";
 import { useBinderPage } from "@/hooks/useBinderPage";
+import { BINDER_SPREAD_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useBinderLayout } from "@/hooks/usePersistentChoice";
 import { useSlotInsertOrchestrator } from "@/hooks/useSlotInsertOrchestrator";
 import { BinderPageNavigator } from "@/components/BinderPageNavigator";
 import { CardDetailModal } from "@/components/CardDetailModal";
@@ -13,6 +14,7 @@ import { SlotEditorModal } from "@/components/SlotEditorModal";
 import { CardSkeleton } from "@/components/Card";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { DialogClose } from "@/components/ui/Dialog";
 
 export function BinderOverlay({
   binder,
@@ -21,9 +23,13 @@ export function BinderOverlay({
   binder: BinderListItem;
   onClose: () => void;
 }) {
+  const wide = useMediaQuery(BINDER_SPREAD_QUERY);
+  const [layout, setLayout] = useBinderLayout();
+  const spread = wide && layout === "spread";
   const {
     state,
     navigating,
+    goTo,
     goNext,
     goPrev,
     addPage,
@@ -31,7 +37,7 @@ export function BinderOverlay({
     patchSlotLocal,
     revealSlotPage,
     reload,
-  } = useBinderPage(binder.id);
+  } = useBinderPage(binder.id, { spread });
   const { insertAnimation, commitSlotChange, handleInsertComplete } =
     useSlotInsertOrchestrator({ patchSlotLocal, revealSlotPage });
 
@@ -81,28 +87,19 @@ export function BinderOverlay({
         transition={reduceMotion ? { duration: 0 } : undefined}
         onLayoutAnimationStart={() => setIsMorphing(true)}
         onLayoutAnimationComplete={() => setIsMorphing(false)}
-        style={{ "--binder-chrome": "12.5rem" } as CSSProperties}
+        style={{ "--binder-chrome": "13.5rem" } as CSSProperties}
         className={`flex max-h-[92dvh] w-full flex-1 flex-col gap-5 overflow-y-auto rounded-t-[var(--radius-xl)] border border-border bg-surface p-5 shadow-lg sm:max-h-none sm:rounded-none sm:border-0 sm:p-6 lg:p-8 ${
           isMorphing && !reduceMotion ? "will-change-transform" : ""
         }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wider text-foreground-muted">
-              Binder
-            </p>
-            <h2 className="font-display truncate text-xl font-semibold tracking-tight text-foreground">
+            <p className="eyebrow">Binder</p>
+            <h2 className="truncate font-display text-xl font-semibold tracking-tight text-foreground">
               {binder.name}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Chiudi"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-foreground-muted transition-colors duration-150 hover:bg-surface-hover hover:text-foreground"
-          >
-            <X className="h-5 w-5" aria-hidden />
-          </button>
+          <DialogClose onClose={onClose} />
         </div>
 
         {state.status === "loading" && (
@@ -128,9 +125,15 @@ export function BinderOverlay({
         {state.status === "ready" && (
           <BinderPageNavigator
             binder={state.binder}
+            facing={state.facing}
+            spread={spread}
+            canSpread={wide}
+            layout={layout}
+            onLayoutChange={setLayout}
             navigating={navigating}
             onNext={goNext}
             onPrev={goPrev}
+            onGoTo={(page) => void goTo(page)}
             onAddPage={addPage}
             onSlotClick={
               insertAnimation

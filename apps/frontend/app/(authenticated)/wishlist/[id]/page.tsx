@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import type { WishlistDetail } from "@/lib/wishlist";
 import {
   deleteWishlist,
@@ -11,7 +10,11 @@ import {
   removeFromWishlist,
   renameWishlist,
 } from "@/lib/wishlist";
-import { Card, CardSkeleton } from "@/components/Card";
+import { Card } from "@/components/Card";
+import { CardGrid, CardGridSkeleton } from "@/components/cards/CardGrid";
+import { DensityToggle } from "@/components/cards/DensityToggle";
+import { useGridDensity } from "@/hooks/usePersistentChoice";
+import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { CardDetailModal } from "@/components/CardDetailModal";
 import { PageContainer } from "@/components/PageContainer";
 import { Button } from "@/components/ui/Button";
@@ -34,6 +37,7 @@ export default function WishlistDetailPage() {
   const [nameDraft, setNameDraft] = useState("");
   const [selectedCard, setSelectedCard] = useState<FeaturedCard | null>(null);
   const [busy, setBusy] = useState(false);
+  const [density, setDensity] = useGridDensity();
 
   const load = useCallback(() => {
     setState({ status: "loading" });
@@ -110,26 +114,26 @@ export default function WishlistDetailPage() {
     <PageContainer className="gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-2">
-          <Link
-            href="/wishlist"
-            className="inline-flex w-fit items-center gap-1 text-sm font-medium text-foreground-muted transition-colors hover:text-foreground"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden />
-            Tutte le wishlist
-          </Link>
+          <Breadcrumbs
+            items={[
+              { label: "Wishlist", href: "/wishlist" },
+              { label: state.status === "ready" ? state.wishlist.name : "Wishlist" },
+            ]}
+          />
 
           {state.status === "loading" && <Skeleton className="h-8 w-48" />}
 
           {state.status === "ready" && !renaming && (
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display truncate text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              <h1 className="truncate font-display text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-[1.75rem]">
                 {state.wishlist.name}
               </h1>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 onClick={() => setRenaming(true)}
                 aria-label="Rinomina"
+                title="Rinomina"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden />
               </Button>
@@ -171,19 +175,20 @@ export default function WishlistDetailPage() {
         </div>
 
         {state.status === "ready" && (
-          <Button variant="destructive" size="sm" onClick={handleDelete} disabled={busy}>
-            <Trash2 className="h-4 w-4" aria-hidden />
-            Elimina wishlist
-          </Button>
+          <div className="flex items-center gap-2">
+            {state.wishlist.items.length > 0 && (
+              <DensityToggle value={density} onChange={setDensity} />
+            )}
+            <Button variant="destructive" size="sm" onClick={handleDelete} disabled={busy}>
+              <Trash2 className="h-4 w-4" aria-hidden />
+              Elimina wishlist
+            </Button>
+          </div>
         )}
       </div>
 
       {state.status === "loading" && (
-        <div className="grid-cards">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <CardSkeleton key={i} />
-          ))}
-        </div>
+        <CardGridSkeleton count={6} density={density} />
       )}
 
       {state.status === "error" && (
@@ -211,29 +216,42 @@ export default function WishlistDetailPage() {
       )}
 
       {state.status === "ready" && state.wishlist.items.length > 0 && (
-        <div className="grid-cards">
-          {state.wishlist.items.map((item) => (
-            <div key={item.id} className="relative">
-              {item.card ? (
-                <Card card={item.card} onClick={() => setSelectedCard(item.card)} />
-              ) : (
-                <div className="flex aspect-[5/7] items-center justify-center rounded-[var(--radius-lg)] border border-border bg-surface p-4 text-center text-sm text-foreground-muted">
-                  {item.tcgdexCardId}
-                </div>
-              )}
-              <Button
-                variant="destructive"
-                size="sm"
-                className="absolute right-2 top-2 z-10 shadow-sm"
+        <CardGrid density={density}>
+          {state.wishlist.items.map((item) => {
+            const removeLabel = `Rimuovi ${item.card?.name ?? item.tcgdexCardId} dalla wishlist`;
+            const removeButton = (
+              <button
+                type="button"
                 onClick={() => handleRemove(item.id)}
                 disabled={removingId === item.id}
-                aria-label={`Rimuovi ${item.card?.name ?? item.tcgdexCardId}`}
+                aria-label={removeLabel}
+                title={removeLabel}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background/90 text-foreground-muted shadow-sm backdrop-blur transition-[opacity,color,background-color] duration-150 hover:bg-danger-soft hover:text-danger-foreground disabled:opacity-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/item:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
               >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden />
-              </Button>
-            </div>
-          ))}
-        </div>
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            );
+            return (
+              <div key={item.id} className="group/item min-w-0">
+                {item.card ? (
+                  <Card
+                    framed
+                    card={item.card}
+                    onClick={() => setSelectedCard(item.card)}
+                    actions={removeButton}
+                  />
+                ) : (
+                  <div className="relative">
+                    <div className="card-radius flex aspect-[5/7] items-center justify-center border border-dashed border-border bg-sunken p-4 text-center font-mono text-xs text-foreground-muted">
+                      {item.tcgdexCardId}
+                    </div>
+                    <div className="absolute right-1.5 top-1.5">{removeButton}</div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </CardGrid>
       )}
 
       {selectedCard && (

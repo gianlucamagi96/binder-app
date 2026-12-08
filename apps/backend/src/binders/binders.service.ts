@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { TcgdexService } from '../catalog/tcgdex.service';
 import { EXCLUDED_CARD_MESSAGE } from '../catalog/excluded-cards';
+import { OwnedCardsService } from '../collection/owned-cards.service';
 import { CreateBinderDto } from './dto/create-binder.dto';
 import { UpdateSlotDto } from './dto/update-slot.dto';
 
@@ -10,6 +11,7 @@ export class BindersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tcgdexService: TcgdexService,
+    private readonly ownedCards: OwnedCardsService,
   ) {}
 
   async create(userId: string, dto: CreateBinderDto) {
@@ -43,6 +45,12 @@ export class BindersService {
       },
     });
 
+    // Le carte già in "Le mie carte" nascono possedute.
+    const owned =
+      dto.type === 'EXPANSION' || dto.type === 'ARTIST'
+        ? await this.ownedCards.ownedIdSet(userId)
+        : new Set<string>();
+
     if (dto.type === 'EXPANSION') {
       await this.prisma.binderExpansion.createMany({
         data: dto.expansionIds!.map((expansionId) => ({
@@ -55,9 +63,10 @@ export class BindersService {
         dto.expansionIds!,
         dto.rows,
         dto.cols,
+        owned,
       );
     } else if (dto.type === 'ARTIST') {
-      await this.generateChecklist(binder.id, artistCards!, dto.rows, dto.cols);
+      await this.generateChecklist(binder.id, artistCards!, dto.rows, dto.cols, owned);
     } else {
       const page = await this.prisma.binderPage.create({
         data: { binderId: binder.id, pageNumber: 1 },
@@ -85,12 +94,14 @@ export class BindersService {
     expansionIds: string[],
     rows: number,
     cols: number,
+    owned: ReadonlySet<string>,
   ) {
     const perPage = rows * cols;
     const slotsBuffer: {
       pageId: string;
       position: number;
       tcgdexCardId: string;
+      quantity: number;
     }[] = [];
 
     let pageNumber = 1;
@@ -112,7 +123,12 @@ export class BindersService {
           pageNumber += 1;
           position = 0;
         }
-        slotsBuffer.push({ pageId: currentPageId, position, tcgdexCardId: card.id });
+        slotsBuffer.push({
+          pageId: currentPageId,
+          position,
+          tcgdexCardId: card.id,
+          quantity: owned.has(card.id) ? 1 : 0,
+        });
         position += 1;
       }
     }
@@ -127,12 +143,14 @@ export class BindersService {
     cardIds: string[],
     rows: number,
     cols: number,
+    owned: ReadonlySet<string>,
   ) {
     const perPage = rows * cols;
     const slotsBuffer: {
       pageId: string;
       position: number;
       tcgdexCardId: string;
+      quantity: number;
     }[] = [];
 
     let pageNumber = 1;
@@ -148,7 +166,12 @@ export class BindersService {
         pageNumber += 1;
         position = 0;
       }
-      slotsBuffer.push({ pageId: currentPageId, position, tcgdexCardId: cardId });
+      slotsBuffer.push({
+        pageId: currentPageId,
+        position,
+        tcgdexCardId: cardId,
+        quantity: owned.has(cardId) ? 1 : 0,
+      });
       position += 1;
     }
 
@@ -204,7 +227,8 @@ export class BindersService {
     let coverImage: string | null = null;
     let coverLogo: string | null = null;
 
-    if (binder.type === 'EXPANSION' || binder.type === 'ARTIST') {
+    // Copertina: la prima carta posseduta (o il logo dell'espansione).
+    if (binder.type === 'EXPANSION' || binder.type === 'ARTIST' || binder.type === 'COLLECTION') {
       const ownedWithCard = allSlots.find((s) => s.quantity >= 1 && s.tcgdexCardId);
       if (ownedWithCard?.tcgdexCardId) {
         const card = await this.tcgdexService.getCardDetail(ownedWithCard.tcgdexCardId);
@@ -366,10 +390,33 @@ export class BindersService {
       data.variant = dto.variant;
     }
 
+    // Lo stato posseduta/mancante è unico per carta (vedi OwnedCardsService):
+    // una carta messa in una tasca senza dire quante copie prende quello di
+    // "Le mie carte"; un cambio esplicito vale per tutti i binder.
+    const cardId = data.tcgdexCardId === undefined ? slot.tcgdexCardId : data.tcgdexCardId;
+    const placed = cardId !== null && cardId !== slot.tcgdexCardId;
+    if (cardId && placed && dto.quantity === undefined && binder.type !== 'COLLECTION') {
+      const owned = (await this.ownedCards.ownedIdSet(userId)).has(cardId);
+      data.quantity = owned ? Math.max(slot.quantity, 1) : 0;
+    }
+
     const updated = await this.prisma.binderSlot.update({
       where: { id: slotId },
       data,
     });
+
+    const nowOwned = updated.quantity >= 1;
+    const changed = placed ? dto.quantity !== undefined : nowOwned !== slot.quantity >= 1;
+    if (updated.tcgdexCardId && changed) {
+      await this.ownedCards.syncFromBinder(userId, updated.tcgdexCardId, nowOwned, binder.type);
+    }
+    // Una carta tolta da "Le mie carte" non è più posseduta, neanche altrove.
+    const removedFromCollection =
+      binder.type === 'COLLECTION' && slot.tcgdexCardId && slot.quantity >= 1 &&
+      updated.tcgdexCardId !== slot.tcgdexCardId;
+    if (removedFromCollection) {
+      await this.ownedCards.syncFromBinder(userId, slot.tcgdexCardId!, false, binder.type);
+    }
 
     return {
       id: updated.id,

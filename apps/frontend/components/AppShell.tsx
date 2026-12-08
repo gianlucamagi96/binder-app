@@ -1,32 +1,50 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, Camera, Heart, Home, Layers, LogOut, Search, Sparkles } from "lucide-react";
+import { Camera, Menu, MessageCircle, Search } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { API_URL, type TcgGame } from "@/lib/auth";
+import { cn } from "@/lib/cn";
+import { usePersistentChoice } from "@/hooks/usePersistentChoice";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CommandSearch } from "@/components/CommandSearch";
 import { AppChat } from "@/components/AppChat";
-import { TcgGameIcon } from "@/components/TcgGameIcon";
-
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Home", icon: Home },
-  { href: "/binders", label: "Binder", icon: BookOpen },
-  { href: "/scan", label: "Scan", icon: Camera },
-  { href: "/catalogo", label: "Catalogo", icon: Layers },
-  { href: "/wishlist", label: "Wishlist", icon: Heart },
-] as const;
+import { Button } from "@/components/ui/Button";
+import { SidebarNav } from "@/components/shell/SidebarNav";
+import { UserMenu } from "@/components/shell/UserMenu";
+import { MobileTabBar } from "@/components/shell/MobileTabBar";
+import { MobileTopBar } from "@/components/shell/MobileTopBar";
+import { parentHref } from "@/components/shell/nav";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [activeGame, setActiveGame] = useState<TcgGame | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [sidebar, setSidebar] = usePersistentChoice(
+    "binder.sidebar",
+    ["expanded", "collapsed"] as const,
+    "expanded",
+  );
+  const collapsed = sidebar === "collapsed";
+
+  // Pagine viste in questa sessione: con una precedente, "indietro" ci torna
+  // (con scroll e filtri com'erano); aprendo un link diretto va alla pagina madre.
+  const lastPath = useRef<string | null>(null);
+  const hasHistory = useRef(false);
+  useEffect(() => {
+    if (lastPath.current !== null && lastPath.current !== pathname) hasHistory.current = true;
+    lastPath.current = pathname;
+  }, [pathname]);
+  const parent = parentHref(pathname);
+  function handleBack() {
+    if (hasHistory.current) router.back();
+    else if (parent) router.push(parent);
+  }
 
   useEffect(() => {
     if (!user?.activeTcgGameCode) {
@@ -49,17 +67,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [user?.activeTcgGameCode]);
 
   useEffect(() => {
-    if (!menuOpen) return;
-    function handleClick(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [menuOpen]);
-
-  useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -70,150 +77,161 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setDrawerOpen(false);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [drawerOpen]);
+
   async function handleLogout() {
-    setMenuOpen(false);
     await logout();
     router.push("/login");
   }
 
-  function isActive(href: string) {
-    if (href === "/dashboard") return pathname === "/dashboard";
-    return pathname === href || pathname.startsWith(`${href}/`);
-  }
+  const gameName = user?.activeTcgGameCode ? activeGame : null;
 
   return (
-    <div className="flex min-h-full flex-1 flex-col text-foreground-secondary">
-      <header
-        className="sticky top-0 z-30 border-b border-border/80 bg-surface/85 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/70"
-        style={{ paddingTop: "env(safe-area-inset-top)" }}
+    <div
+      className="flex min-h-full flex-1 flex-col text-foreground-secondary"
+      style={
+        {
+          "--sidebar-w": collapsed ? "var(--sidebar-collapsed)" : "var(--sidebar-expanded)",
+        } as CSSProperties
+      }
+    >
+      <a
+        href="#main"
+        className="sr-only z-[70] rounded-[var(--radius-md)] bg-accent px-4 py-2 text-sm font-medium text-accent-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
       >
-        <div className="mx-auto flex h-14 w-full max-w-[var(--content-max)] items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8 xl:px-10">
-          <div className="flex items-center gap-6">
-            <BrandLogo />
-            <nav className="hidden items-center gap-1 md:flex" aria-label="Principale">
-              {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-                const active = isActive(href);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    className={`inline-flex h-10 items-center gap-2 rounded-[var(--radius-md)] px-3 text-sm font-medium transition-colors duration-150 ${
-                      active
-                        ? "bg-accent-soft text-accent-text"
-                        : "text-foreground-muted hover:bg-surface-hover hover:text-foreground"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-                    {label}
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
+        Vai al contenuto
+      </a>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+      {/* Sidebar desktop */}
+      <aside
+        className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w)] border-r border-border bg-background/95 transition-[width] duration-200 ease-out lg:block"
+        aria-label="Barra laterale"
+      >
+        <SidebarNav
+          collapsed={collapsed}
+          activeGame={gameName}
+          onToggleCollapsed={() => setSidebar(collapsed ? "expanded" : "collapsed")}
+        />
+      </aside>
+
+      {/* Drawer tablet / mobile */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" data-blocks-binder-keys>
+          <div
+            className="animate-fade-in absolute inset-0 bg-backdrop"
+            onClick={() => setDrawerOpen(false)}
+            aria-hidden
+          />
+          <aside
+            ref={(node) => node?.focus()}
+            tabIndex={-1}
+            className="animate-drawer-in absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-border bg-background shadow-lg outline-none"
+            style={{ paddingTop: "env(safe-area-inset-top)" }}
+            aria-label="Menu di navigazione"
+          >
+            <SidebarNav activeGame={gameName} onNavigate={() => setDrawerOpen(false)} />
+          </aside>
+        </div>
+      )}
+
+      <div
+        className={cn(
+          "flex flex-1 flex-col transition-[padding] duration-200 ease-out lg:pl-[var(--sidebar-w)]",
+          // L'assistente aperto occupa una colonna a destra: il contenuto si stringe.
+          assistantOpen && "lg:pr-[var(--assistant-w)]",
+        )}
+      >
+        {/* Su smartphone la pagina Cerca ha la sua barra, con il campo di ricerca vero. */}
+        {pathname !== "/catalogo" && (
+          <MobileTopBar
+            onSearch={() => setSearchOpen(true)}
+            onBack={parent ? handleBack : undefined}
+          />
+        )}
+        <header
+          className="sticky top-0 z-20 hidden border-b border-border/80 bg-background/80 backdrop-blur-xl md:block"
+          style={{ paddingTop: "env(safe-area-inset-top)" }}
+        >
+          <div className="mx-auto flex h-[var(--topbar-h)] w-full max-w-[var(--content-max)] items-center gap-2 px-3 sm:px-6 lg:px-8 xl:px-10">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Apri il menu"
+              aria-expanded={drawerOpen}
+              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] text-foreground-muted transition-colors hover:bg-surface-hover hover:text-foreground lg:hidden"
+            >
+              <Menu className="h-5 w-5" aria-hidden />
+            </button>
+            <div className="lg:hidden">
+              <BrandLogo size="sm" />
+            </div>
+
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="Cerca nel catalogo (Ctrl+K)"
-              className="inline-flex h-10 items-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface px-2.5 text-sm text-foreground-muted shadow-xs transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-foreground sm:min-w-[9.5rem] sm:px-3"
+              aria-label="Cerca carte ed espansioni (Ctrl+K)"
+              className="ml-auto flex h-9 items-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface/70 px-2.5 text-[13px] text-foreground-muted shadow-xs transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-foreground sm:w-64 sm:px-3 lg:ml-0 lg:w-80"
             >
               <Search className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden />
-              <span className="hidden flex-1 text-left sm:inline">Cerca…</span>
-              <kbd className="ml-auto hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground-muted md:inline">
-                ⌘K
+              <span className="hidden flex-1 truncate text-left sm:inline">
+                Cerca carte, espansioni…
+              </span>
+              <kbd className="hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground-muted md:inline">
+                Ctrl K
               </kbd>
             </button>
 
-            <Link
-              href="/tcg-picker"
-              className="flex h-10 max-w-[10rem] items-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface px-2.5 text-sm text-foreground-secondary shadow-xs transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover sm:max-w-none sm:px-3"
-            >
-            {activeGame && user?.activeTcgGameCode ? (
-              <>
-                <TcgGameIcon
-                  icon={activeGame.icon}
-                  name={activeGame.name}
-                  className="h-6 w-[17px]"
-                />
-                <span className="truncate">{activeGame.name}</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4 shrink-0 text-foreground-muted" aria-hidden />
-                <span className="truncate text-foreground-muted">Scegli gioco</span>
-              </>
-            )}
-            </Link>
-
-            <div ref={menuRef} className="relative">
+            <div className="flex items-center gap-2 lg:ml-auto">
+              {/* Sempre a portata ma non giallo: il giallo resta l'azione principale della pagina. */}
+              <Button
+                href="/scan"
+                variant="secondary"
+                size="sm"
+                className={cn("hidden md:inline-flex", pathname === "/scan" && "md:hidden")}
+              >
+                <Camera className="h-4 w-4" aria-hidden />
+                Scansiona
+              </Button>
               <button
                 type="button"
-                onClick={() => setMenuOpen((open) => !open)}
-                aria-expanded={menuOpen}
-                aria-label="Menu utente"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-accent-soft text-sm font-semibold text-accent-text shadow-xs transition-transform duration-150 hover:border-accent/30 active:scale-95"
+                onClick={() => setAssistantOpen((open) => !open)}
+                aria-pressed={assistantOpen}
+                aria-label={assistantOpen ? "Chiudi l'assistente" : "Apri l'assistente"}
+                title="Assistente"
+                className={cn(
+                  "hidden h-9 items-center gap-2 rounded-[var(--radius-md)] border px-3 text-[13px] font-medium transition-colors duration-150 lg:inline-flex",
+                  assistantOpen
+                    ? "border-accent-text/40 bg-accent-soft text-accent-text"
+                    : "border-border text-foreground-muted hover:bg-surface-hover hover:text-foreground",
+                )}
               >
-                {user?.username?.[0]?.toUpperCase() ?? "?"}
+                <MessageCircle className="h-4 w-4" aria-hidden />
+                Assistente
               </button>
-
-              {menuOpen && (
-                <div className="absolute right-0 top-12 z-40 flex w-56 flex-col overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface shadow-lg">
-                  <div className="border-b border-border px-4 py-3">
-                    <p className="truncate text-sm font-semibold text-foreground">{user?.username}</p>
-                    <p className="truncate text-xs text-foreground-muted">{user?.email}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex items-center gap-2 px-4 py-3 text-left text-sm text-danger-foreground transition-colors duration-150 hover:bg-danger-soft"
-                  >
-                    <LogOut className="h-4 w-4" aria-hidden />
-                    Esci
-                  </button>
-                </div>
-              )}
+              <UserMenu user={user} onLogout={handleLogout} />
             </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="flex flex-1 flex-col pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0">
-        {children}
-      </main>
+        <main
+          id="main"
+          className="flex flex-1 flex-col pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0"
+        >
+          {children}
+        </main>
+      </div>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-surface/95 backdrop-blur-xl md:hidden supports-[backdrop-filter]:bg-surface/80"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-        aria-label="Navigazione mobile"
-      >
-        <div className="flex h-[4.25rem] w-full items-stretch justify-around px-1">
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-            const active = isActive(href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors duration-150 ${
-                  active ? "text-accent-text" : "text-foreground-muted"
-                }`}
-              >
-                <span
-                  className={`flex h-9 w-12 items-center justify-center rounded-full transition-colors duration-150 ${
-                    active ? "bg-accent-soft" : ""
-                  }`}
-                >
-                  <Icon className="h-5 w-5" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
-                </span>
-                {label}
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      <MobileTabBar />
 
       <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
-      <AppChat />
+      <AppChat open={assistantOpen} onOpenChange={setAssistantOpen} />
     </div>
   );
 }

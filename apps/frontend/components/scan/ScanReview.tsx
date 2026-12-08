@@ -408,5 +408,6 @@ function binderLabel(binder: BinderListItem) {
   if (binder.type === "FREE") return "Libero";
   if (binder.type === "GAME") return "Gioco";
   if (binder.type === "EXPANSION") return "Espansione";
+  if (binder.type === "COLLECTION") return "Le mie carte";
   return "Artista";
 }

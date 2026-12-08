@@ -5,6 +5,8 @@ export type BinderValue = {
   copies: number;
   value: number;
   unpriced: number;
+  /** Copie possedute qui ma contate in un altro binder (ogni carta conta una volta). */
+  alsoElsewhere?: number;
   checklist: {
     owned: number;
     total: number;
@@ -43,7 +45,18 @@ export type ImportResult = {
   rejected: string[];
 };
 
-export const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
+// "always": in italiano le migliaia si separano solo da 10.000 in su (2747,43 €);
+// con il separatore anche "2.747,43 €" si legge al volo.
+export const euro = new Intl.NumberFormat("it-IT", {
+  style: "currency",
+  currency: "EUR",
+  useGrouping: "always",
+});
+export const dollar = new Intl.NumberFormat("it-IT", {
+  style: "currency",
+  currency: "USD",
+  useGrouping: "always",
+});
 
 async function readJson<T>(res: Response, fallback: string): Promise<T> {
   const data = await res.json().catch(() => null);

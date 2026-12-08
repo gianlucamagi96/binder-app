@@ -4,10 +4,12 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { PricingModule } from '../pricing/pricing.module';
 import { CollectionController } from './collection.controller';
 import { CollectionService } from './collection.service';
+import { OwnedCardsService } from './owned-cards.service';
 
 @Module({
   imports: [CatalogModule, PricingModule, PassportModule.register({})],
   controllers: [CollectionController],
-  providers: [CollectionService],
+  providers: [CollectionService, OwnedCardsService],
+  exports: [OwnedCardsService],
 })
 export class CollectionModule {}

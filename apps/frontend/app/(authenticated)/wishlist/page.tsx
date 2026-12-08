@@ -63,7 +63,7 @@ export default function WishlistsPage() {
   return (
     <PageContainer className="gap-8">
       <PageHeader
-        eyebrow="Le tue liste"
+        eyebrow="La mia collezione"
         title="Wishlist"
         description="Crea più liste desiderata e organizza le carte che cerchi."
         action={
@@ -150,29 +150,32 @@ export default function WishlistsPage() {
             >
               <Panel
                 interactive
-                className="flex h-full flex-col gap-3 p-4 transition-[border-color,box-shadow,transform] duration-200 group-hover:-translate-y-0.5"
+                className="flex h-full flex-col gap-3 p-2.5"
               >
-                <div className="grid h-24 grid-cols-4 gap-1.5 overflow-hidden rounded-[var(--radius-md)] bg-background/60 p-1.5">
-                  {wishlist.coverImages.length > 0
-                    ? wishlist.coverImages.slice(0, 4).map((src, i) => (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          key={`${wishlist.id}-${i}`}
-                          src={src}
-                          alt=""
-                          className="h-full w-full rounded object-contain"
-                        />
-                      ))
-                    : Array.from({ length: 4 }).map((_, i) => (
-                        <div
-                          key={i}
-                          className="rounded bg-surface-hover"
-                          aria-hidden
-                        />
-                      ))}
+                <div className="grid grid-cols-4 gap-2 overflow-hidden rounded-[var(--radius-md)] bg-sunken p-3">
+                  {wishlist.coverImages.slice(0, 4).map((src, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={`${wishlist.id}-${i}`}
+                      src={src}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="card-radius aspect-[5/7] w-full object-cover shadow-card transition-transform duration-300 group-hover:-translate-y-0.5"
+                    />
+                  ))}
+                  {Array.from({ length: Math.max(0, 4 - wishlist.coverImages.length) }).map(
+                    (_, i) => (
+                      <div
+                        key={`empty-${i}`}
+                        className="card-radius aspect-[5/7] border border-dashed border-border"
+                        aria-hidden
+                      />
+                    ),
+                  )}
                 </div>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <p className="truncate font-display text-base font-semibold text-foreground">
+                <div className="flex min-w-0 flex-col gap-0.5 px-1 pb-1">
+                  <p className="truncate text-sm font-semibold text-foreground">
                     {wishlist.name}
                   </p>
                   <p className="font-mono text-xs text-foreground-muted">

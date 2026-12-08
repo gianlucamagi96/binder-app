@@ -97,6 +97,9 @@ enum BinderType {
   EXPANSION
   FREE
   ARTIST
+  // Binder personale delle carte segnate con "Ce l'ho": uno per utente,
+  // creato al primo uso.
+  COLLECTION
 }
 
 model Binder {

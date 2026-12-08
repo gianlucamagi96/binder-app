@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { CATALOG_LANGUAGES, type CatalogLanguage } from '../catalog-language';
 
 export class ExpansionsQueryDto {
   @IsOptional()
@@ -20,4 +21,8 @@ export class ExpansionsQueryDto {
   @MinLength(1)
   @MaxLength(80)
   q?: string;
+
+  @IsOptional()
+  @IsIn(CATALOG_LANGUAGES, { message: 'Lingua non supportata' })
+  lang?: CatalogLanguage;
 }

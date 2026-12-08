@@ -1,8 +1,125 @@
 import { API_URL } from "@/lib/auth";
 
+/**
+ * Lingua del catalogo. Gli id delle carte e delle espansioni giapponesi e
+ * cinesi hanno un prefisso ("ja:SV2a-025", "zh-tw:S8b-001",
+ * "zh-cn:CSV10.5C-001"), quelli inglesi sono gli id TCGdex: binder, wishlist
+ * e prezzi li accettano così come sono. "zh-tw" è il cinese tradizionale
+ * (Taiwan e Hong Kong), "zh-cn" il semplificato (Cina continentale).
+ */
+export const CATALOG_LANGUAGES = ["en", "ja", "zh-tw", "zh-cn"] as const;
+export type CatalogLanguage = (typeof CATALOG_LANGUAGES)[number];
+
+type CatalogLanguageInfo = {
+  /** Sigla nei selettori di lingua. */
+  code: string;
+  /** Etichetta breve sulle carte (assente per l'inglese). */
+  badge: string | null;
+  /** "giapponese", "cinese tradizionale": per espansioni, carte, edizioni. */
+  adjective: string;
+  adjectivePlural: string;
+  /** Nome della lingua nelle schede su smartphone. */
+  tabLabel: string;
+  /** Lingua della carta (attributo dello slot) preimpostata. */
+  cardLanguage: "JA" | "ZH" | null;
+  /** Esempio di nome nella scrittura originale, per i suggerimenti di ricerca. */
+  nativeExample: string | null;
+};
+
+export const CATALOG_LANGUAGE_INFO: Record<CatalogLanguage, CatalogLanguageInfo> = {
+  en: {
+    code: "EN",
+    badge: null,
+    adjective: "inglese",
+    adjectivePlural: "inglesi",
+    tabLabel: "Inglese",
+    cardLanguage: null,
+    nativeExample: null,
+  },
+  ja: {
+    code: "JA",
+    badge: "JP",
+    adjective: "giapponese",
+    adjectivePlural: "giapponesi",
+    tabLabel: "Giapponese",
+    cardLanguage: "JA",
+    nativeExample: "ピカチュウ",
+  },
+  "zh-tw": {
+    code: "TC",
+    badge: "TC",
+    adjective: "cinese tradizionale",
+    adjectivePlural: "cinesi tradizionali",
+    tabLabel: "Cinese T",
+    cardLanguage: "ZH",
+    nativeExample: "皮卡丘",
+  },
+  "zh-cn": {
+    code: "SC",
+    badge: "SC",
+    adjective: "cinese semplificato",
+    adjectivePlural: "cinesi semplificate",
+    tabLabel: "Cinese S",
+    cardLanguage: "ZH",
+    nativeExample: "皮卡丘",
+  },
+};
+
+/** Opzioni per i selettori di lingua del catalogo (EN · JA · TC · SC). */
+export const CATALOG_LANGUAGE_OPTIONS = CATALOG_LANGUAGES.map((value) => ({
+  value,
+  label: CATALOG_LANGUAGE_INFO[value].code,
+  title: `Carte ${CATALOG_LANGUAGE_INFO[value].adjectivePlural}`,
+}));
+
+export function isCatalogLanguage(value: unknown): value is CatalogLanguage {
+  return (CATALOG_LANGUAGES as readonly unknown[]).includes(value);
+}
+
+export function parseCatalogLanguage(value: string | null | undefined): CatalogLanguage {
+  return isCatalogLanguage(value) ? value : "en";
+}
+
+/** Nome da mostrare: quello inglese, se una carta o un'espansione asiatica lo ha. */
+export function displayName(item: { name: string; nameEn?: string }): string {
+  return item.nameEn ?? item.name;
+}
+
+/** Attributo `lang` HTML per i nomi originali di ogni catalogo. */
+export const CATALOG_HTML_LANG: Record<CatalogLanguage, string> = {
+  en: "en",
+  ja: "ja",
+  "zh-tw": "zh-Hant",
+  "zh-cn": "zh-Hans",
+};
+
+/** Lingua di una carta o di un'espansione a partire dal suo id. */
+export function catalogLanguageOf(appId: string): CatalogLanguage {
+  const colon = appId.indexOf(":");
+  return colon > 0 ? parseCatalogLanguage(appId.slice(0, colon)) : "en";
+}
+
+/** Id da salvare in un binder per un'espansione del catalogo nella lingua indicata. */
+export function qualifyExpansionId(id: string, lang: CatalogLanguage) {
+  return lang === "en" ? id : `${lang}:${id}`;
+}
+
+// L'inglese è il default del backend: non lo si invia, così gli URL restano quelli di sempre.
+function setLanguage(search: URLSearchParams, lang: CatalogLanguage | undefined) {
+  if (lang && lang !== "en") search.set("lang", lang);
+}
+
+/** Link al dettaglio di un'espansione nella lingua indicata. */
+export function expansionHref(id: string, lang: CatalogLanguage = "en") {
+  const path = `/catalogo/espansioni/${encodeURIComponent(id)}`;
+  return lang === "en" ? path : `${path}?lang=${lang}`;
+}
+
 export type Expansion = {
   id: string;
   name: string;
+  /** Nome inglese di carte ed espansioni giapponesi e cinesi, quando è noto. */
+  nameEn?: string;
   logo: string | null;
   releaseDate: string;
   cardCount: {
@@ -18,6 +135,8 @@ export type Expansion = {
 export type FeaturedCard = {
   id: string;
   name: string;
+  /** Nome inglese di carte ed espansioni giapponesi e cinesi, quando è noto. */
+  nameEn?: string;
   image: string | null;
   rarity: string;
   hp: number | null;
@@ -25,21 +144,34 @@ export type FeaturedCard = {
   set: {
     id: string;
     name: string;
+    nameEn?: string;
   };
 };
 
 export type CardSearchResult = {
   id: string;
   name: string;
+  /** Nome inglese di carte ed espansioni giapponesi e cinesi, quando è noto. */
+  nameEn?: string;
   image: string | null;
-  set: { id: string; name: string } | null;
+  set: { id: string; name: string; nameEn?: string } | null;
 };
+
+export type SetFacet = { id: string; name: string; nameEn?: string; count: number };
 
 export type PaginatedCardSearch = {
   items: CardSearchResult[];
   page: number;
   hasMore: boolean;
+  /** Risultati totali (assente se il backend ha usato la ricerca diretta di TCGdex). */
+  total?: number;
+  /** Nessuna corrispondenza esatta: i risultati tollerano errori di battitura. */
+  approximate?: boolean;
+  /** Espansioni presenti tra tutti i risultati, prima del filtro per espansione. */
+  facets?: { sets: SetFacet[] };
 };
+
+export type CardSearchSort = "relevance" | "newest" | "oldest";
 
 export type PaginatedExpansions = {
   items: Expansion[];
@@ -55,11 +187,13 @@ export async function fetchExpansions(params: {
   limit?: number;
   cursor?: string | null;
   q?: string;
+  lang?: CatalogLanguage;
 }): Promise<PaginatedExpansions> {
   const search = new URLSearchParams();
   if (params.limit) search.set("limit", String(params.limit));
   if (params.cursor) search.set("cursor", params.cursor);
   if (params.q?.trim()) search.set("q", params.q.trim());
+  setLanguage(search, params.lang);
 
   const res = await fetch(`${API_URL}/catalog/expansions?${search}`);
   if (!res.ok) {
@@ -68,8 +202,14 @@ export async function fetchExpansions(params: {
   return res.json();
 }
 
-export async function fetchExpansionDetail(id: string): Promise<ExpansionDetail> {
-  const res = await fetch(`${API_URL}/catalog/expansions/${encodeURIComponent(id)}`);
+export async function fetchExpansionDetail(
+  id: string,
+  lang: CatalogLanguage = "en",
+): Promise<ExpansionDetail> {
+  const search = new URLSearchParams();
+  setLanguage(search, lang);
+  const query = search.size ? `?${search}` : "";
+  const res = await fetch(`${API_URL}/catalog/expansions/${encodeURIComponent(id)}${query}`);
   if (!res.ok) {
     throw new Error("Espansione non trovata");
   }
@@ -106,13 +246,23 @@ export async function identifyCatalogCards(input: {
 
 export async function searchCatalogCards(
   q: string,
-  options?: { limit?: number; page?: number },
+  options?: {
+    limit?: number;
+    page?: number;
+    lang?: CatalogLanguage;
+    sort?: CardSearchSort;
+    /** Solo carte di queste espansioni (id come in `facets.sets`). */
+    setIds?: string[];
+  },
 ): Promise<PaginatedCardSearch> {
   const search = new URLSearchParams({
     q,
     limit: String(options?.limit ?? 24),
     page: String(options?.page ?? 1),
   });
+  setLanguage(search, options?.lang);
+  if (options?.sort && options.sort !== "relevance") search.set("sort", options.sort);
+  if (options?.setIds?.length) search.set("set", options.setIds.join(","));
   const res = await fetch(`${API_URL}/catalog/cards/search?${search}`);
   if (!res.ok) {
     throw new Error("Ricerca fallita");
@@ -124,6 +274,7 @@ export function searchResultToFeaturedCard(result: CardSearchResult): FeaturedCa
   return {
     id: result.id,
     name: result.name,
+    nameEn: result.nameEn,
     image: result.image,
     rarity: "",
     hp: null,

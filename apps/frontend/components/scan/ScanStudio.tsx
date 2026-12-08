@@ -130,7 +130,8 @@ export function ScanStudio() {
     setSaving(true);
     setSaveError(null);
     const binder = binders.find((item) => item.id === binderId);
-    const expandable = binder?.type === "FREE" || binder?.type === "GAME";
+    const expandable =
+      binder?.type === "FREE" || binder?.type === "GAME" || binder?.type === "COLLECTION";
     const failed: string[] = [];
     let added = 0;
     try {

@@ -1,8 +1,5 @@
+import { cn } from "@/lib/cn";
+
 export function Skeleton({ className = "" }: { className?: string }) {
-  return (
-    <div
-      className={`skeleton-shimmer rounded-[var(--radius-md)] ${className}`}
-      aria-hidden
-    />
-  );
+  return <div className={cn("skeleton-shimmer rounded-[var(--radius-md)]", className)} aria-hidden />;
 }

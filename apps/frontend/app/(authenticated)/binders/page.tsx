@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence } from "framer-motion";
-import { BookMarked, Camera, Plus } from "lucide-react";
+import { BookMarked, Plus } from "lucide-react";
 import type { BinderListItem } from "@/lib/binders";
 import { BinderTile } from "@/components/BinderTile";
 import { BinderOverlay } from "@/components/BinderOverlay";
@@ -52,16 +52,20 @@ export default function BindersPage() {
   return (
     <PageContainer className="gap-8">
       <PageHeader
-        eyebrow="La tua collezione"
+        eyebrow="La mia collezione"
         title="I miei binder"
         description="Apri un raccoglitore per sfogliare le pagine e aggiornare gli slot."
+        meta={
+          state.status === "ready" && state.binders.length > 0 ? (
+            <span className="font-mono text-xs tabular-nums text-foreground-muted">
+              {state.binders.length} binder ·{" "}
+              {state.binders.reduce((sum, b) => sum + b.totalPages, 0)} pagine
+            </span>
+          ) : undefined
+        }
         action={
           <>
             <BinderViewToggle view={view} onChange={setView} />
-            <Button href="/scan" variant="secondary">
-              <Camera className="h-4 w-4" aria-hidden />
-              Scansiona
-            </Button>
             <Button href="/binders/new" variant="ember">
               <Plus className="h-4 w-4" aria-hidden />
               Nuovo binder
@@ -71,17 +75,20 @@ export default function BindersPage() {
       />
 
       {libraryBlocked && (
-        <p role="status" className="text-sm text-foreground-muted">
-          Vista libreria non disponibile su questo dispositivo
+        <p
+          role="status"
+          className="rounded-[var(--radius-md)] border border-border bg-surface px-3 py-2 text-sm text-foreground-muted"
+        >
+          Vista libreria non disponibile su questo dispositivo: uso la griglia.
         </p>
       )}
 
       {state.status === "loading" && (
-          <div className="grid-tiles">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-48 w-full sm:h-52" />
-            ))}
-          </div>
+        <div className="grid-tiles" role="status" aria-label="Caricamento binder">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-56 w-full rounded-[var(--radius-lg)]" />
+          ))}
+        </div>
       )}
 
       {state.status === "error" && (

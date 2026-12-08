@@ -17,6 +17,7 @@ export const LANGUAGE_OPTIONS = [
   { value: "ES", label: "Spagnolo" },
   { value: "PT", label: "Portoghese" },
   { value: "JA", label: "Giapponese" },
+  { value: "ZH", label: "Cinese" },
 ];
 
 export const VARIANT_OPTIONS = [

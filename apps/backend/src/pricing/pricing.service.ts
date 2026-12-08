@@ -1,4 +1,12 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  CARD_LANGUAGE_OF_CATALOG,
+  listingNameForAsianCard,
+  parseCatalogId,
+  tcgdexCardUrl,
+} from '../catalog/catalog-language';
+import { englishCardName } from '../catalog/english-names';
+import { supplementCard, supplementSet } from '../catalog/catalog-supplement';
 import { TcgdexService } from '../catalog/tcgdex.service';
 import { RedisService } from '../redis/redis.service';
 import { searchQuery, websiteQuery, type PriceFilters } from './attribute-filter';
@@ -24,7 +32,10 @@ type RawPrices = Record<string, unknown>;
 
 type TcgdexCard = {
   name: string;
+  /** Nome inglese già noto (carte giapponesi del supplemento). */
+  nameEn?: string;
   localId: string;
+  dexId?: number[];
   set: { name: string; cardCount?: { official?: number } };
   pricing?: { cardmarket?: RawPrices | null; tcgplayer?: RawPrices | null };
 };
@@ -70,7 +81,14 @@ export class PricingService {
     private readonly ebay: EbayClient,
   ) {}
 
-  async getCardPrices(cardId: string, filters: PriceFilters = {}): Promise<CardPrices> {
+  async getCardPrices(cardId: string, requested: PriceFilters = {}): Promise<CardPrices> {
+    // Una carta giapponese o cinese è in quella lingua: su eBay contano solo
+    // le inserzioni che lo dichiarano (lo stesso numero esiste spesso anche
+    // in inglese).
+    const editionLanguage = CARD_LANGUAGE_OF_CATALOG[parseCatalogId(cardId).lang];
+    const filters: PriceFilters = editionLanguage
+      ? { ...requested, language: editionLanguage }
+      : requested;
     const { language = '', variant = '' } = filters;
     const cacheKey = `pricing:card:v2:${this.ebay.marketplace}:${cardId}:${language}:${variant}`;
     const cached = await this.redis.getJSON<CardPrices>(cacheKey);
@@ -81,7 +99,7 @@ export class PricingService {
     }
     const card = await this.fetchCard(cardId);
     const identity: CardIdentity = {
-      name: card.name,
+      name: editionLanguage ? await this.listingName(card) : card.name,
       localId: card.localId,
       officialCount: card.set.cardCount?.official ?? null,
       setName: card.set.name,
@@ -109,13 +127,45 @@ export class PricingService {
     return prices;
   }
 
+  // I venditori elencano le carte giapponesi e cinesi con il nome inglese.
+  private async listingName(card: TcgdexCard): Promise<string> {
+    if (card.nameEn) return card.nameEn;
+    const dexId = card.dexId?.[0];
+    const species = dexId ? await this.tcgdex.getSpeciesEnglishName(dexId) : null;
+    return listingNameForAsianCard(card.name, species);
+  }
+
   private async fetchCard(cardId: string): Promise<TcgdexCard> {
-    const res = await fetch(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(cardId)}`, {
+    const supplement = await this.fromSupplement(cardId);
+    if (supplement) return supplement;
+    const res = await fetch(tcgdexCardUrl(cardId), {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch(() => null);
     if (res?.status === 404) throw new NotFoundException('Carta non trovata');
     if (!res?.ok) throw new ServiceUnavailableException('Prezzi non disponibili al momento');
     return (await res.json()) as TcgdexCard;
+  }
+
+  // Le carte aggiunte dai supplementi (giapponese, cinesi) non sono su
+  // TCGdex: nome, numero ed espansione vengono dal catalogo; restano solo i
+  // prezzi eBay.
+  private async fromSupplement(cardId: string): Promise<TcgdexCard | null> {
+    const ref = parseCatalogId(cardId);
+    const card = supplementCard(ref.lang, ref.id);
+    if (!card) return null;
+    // Delle espansioni nuove non si conosce il totale stampato sulle carte.
+    const extendsTcgdex = supplementSet(ref.lang, card.setId)?.extendsTcgdex ?? false;
+    const set = await this.tcgdex.getExpansionDetail(card.setId, ref.lang);
+    const nameEn = card.nameEn ?? englishCardName(card.name, ref.lang);
+    return {
+      name: card.name,
+      ...(nameEn && { nameEn }),
+      localId: card.localId,
+      set: {
+        name: set.name,
+        cardCount: extendsTcgdex ? { official: set.cardCount.official } : undefined,
+      },
+    };
   }
 
   private soldSearchUrl(query: string): string {

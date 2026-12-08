@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import TCGdex, { Query } from '@tcgdex/sdk';
 import { RedisService } from '../redis/redis.service';
+import { cardImageUrl } from './card-images';
 import {
   CardSearchResultDto,
   ExpansionDetailDto,
@@ -28,11 +29,118 @@ import {
   EXCLUDED_SET_IDS_FALLBACK,
   isCardInSets,
 } from './excluded-cards';
+import {
+  buildCardIndex,
+  type CardIndex,
+  type CardSort,
+  nameTokens,
+  searchCardIndex,
+} from './card-search';
+import {
+  baseSpeciesName,
+  type CatalogLanguage,
+  distinctDexIds,
+  imagesFirst,
+  isPromoSet,
+  isCjkQuery,
+  isTcgdexLanguage,
+  languageCacheKey,
+  parseCatalogId,
+  qualifyCatalogId,
+  type TcgdexLanguage,
+} from './catalog-language';
+import {
+  englishSearchAlias,
+  englishSetName,
+  localizeCard,
+  withEnglishName,
+} from './english-names';
+import {
+  compareLocalIds,
+  supplementCard,
+  supplementSet,
+  supplementSets,
+  type SupplementCard,
+  type SupplementSet,
+} from './catalog-supplement';
+import { setLogo, withLogo } from './set-logos';
 
 const CACHE_TTL_SECONDS = 60 * 60 * 12; // 12 ore: espansioni/carte cambiano raramente
 const SEARCH_CACHE_TTL_SECONDS = 60 * 60; // 1 ora: utile per query ripetute (Ctrl+K)
 const EXPANSIONS_PAGE_DEFAULT = 24;
 const SET_DETAIL_CONCURRENCY = 8;
+// Ricerca giapponese per nome inglese: quante carte inglesi leggere e quante
+// specie (numeri di Pokédex) cercare al massimo.
+const JA_NAME_LOOKUP_CARDS = 30;
+const JA_NAME_LOOKUP_SPECIES = 5;
+// L'indice di ricerca (tutte le carte di una lingua) resta in memoria 12 ore.
+const CARD_INDEX_TTL_MS = CACHE_TTL_SECONDS * 1000;
+
+// Espansione in cache con la sigla ufficiale ("OBF"), usata dalla ricerca, e
+// il numero di carte che TCGdex ha davvero (può essere 0 anche se il totale
+// dichiarato non lo è).
+type CachedExpansion = ExpansionDto & { abbreviation?: string | null; listed?: number };
+
+function toPublicExpansion({ abbreviation, listed, ...expansion }: CachedExpansion): ExpansionDto {
+  void abbreviation;
+  void listed;
+  return expansion;
+}
+
+// Espansioni con le carte del supplemento della lingua: quelle TCGdex
+// completate contano anche le carte aggiunte, quelle nuove si aggiungono
+// all'elenco. Senza data di uscita conta la data per l'ordine del supplemento.
+function withSupplementSets(expansions: CachedExpansion[], lang: CatalogLanguage): CachedExpansion[] {
+  const known = new Set(expansions.map((expansion) => expansion.id));
+  const sortDates = new Map<string, string>();
+  const merged = expansions.map((expansion) => {
+    const supplement = supplementSet(lang, expansion.id);
+    if (!supplement?.extendsTcgdex) return expansion;
+    const listed = (expansion.listed ?? 0) + supplement.cards.length;
+    return {
+      ...expansion,
+      listed,
+      cardCount: { ...expansion.cardCount, total: Math.max(expansion.cardCount.total, listed) },
+    };
+  });
+  for (const supplement of supplementSets(lang)) {
+    if (supplement.extendsTcgdex || known.has(supplement.id)) continue;
+    const count = supplement.cards.length;
+    sortDates.set(supplement.id, supplement.sortDate);
+    merged.push({
+      id: supplement.id,
+      name: supplement.name,
+      logo: null,
+      releaseDate: supplement.releaseDate,
+      cardCount: { total: count, official: count },
+      serie: supplement.serie,
+      abbreviation: null,
+      listed: count,
+    });
+  }
+  const sortDate = (expansion: CachedExpansion) =>
+    expansion.releaseDate || sortDates.get(expansion.id) || '';
+  return merged.sort((a, b) => sortDate(b).localeCompare(sortDate(a)));
+}
+
+function supplementCardDto(
+  card: SupplementCard,
+  set: { id: string; name: string },
+  lang: CatalogLanguage,
+): FeaturedCardDto {
+  return {
+    id: qualifyCatalogId(card.id, lang),
+    name: card.name,
+    ...(card.nameEn && { nameEn: card.nameEn }),
+    image: card.image.high,
+    rarity: card.rarity,
+    hp: card.hp,
+    types: card.types,
+    set,
+  };
+}
+
+const localIdOf = (appId: string) => appId.slice(appId.lastIndexOf('-') + 1);
 
 const EXCLUDED_SERIES_SET = new Set(EXCLUDED_SERIES);
 
@@ -95,7 +203,16 @@ const RARITY_PRIORITY: string[] = [
 @Injectable()
 export class TcgdexService {
   private readonly logger = new Logger(TcgdexService.name);
-  private readonly client = new TCGdex('en');
+  private readonly clients: Record<TcgdexLanguage, TCGdex> = {
+    en: new TCGdex('en'),
+    ja: new TCGdex('ja'),
+    'zh-tw': new TCGdex('zh-tw'),
+  };
+  private readonly client = this.clients.en;
+  private readonly cardIndexes = new Map<
+    CatalogLanguage,
+    { expiresAt: number; index: Promise<CardIndex> }
+  >();
 
   constructor(private readonly redis: RedisService) {}
 
@@ -103,7 +220,7 @@ export class TcgdexService {
     const cacheKey = `catalog:expansions:recent:${limit}`;
     const cached = await this.redis.getJSON<ExpansionDto[]>(cacheKey);
     if (cached) {
-      return cached;
+      return cached.map((expansion) => withLogo(expansion, 'en'));
     }
 
     // Il resume restituito da set.list() non porta il campo `serie` (solo
@@ -130,7 +247,7 @@ export class TcgdexService {
     }
 
     await this.redis.setJSON(cacheKey, expansions, CACHE_TTL_SECONDS);
-    return expansions;
+    return expansions.map((expansion) => withLogo(expansion, 'en'));
   }
 
   // Lista paginata di tutte le espansioni cartacee. TCGdex espone solo
@@ -141,19 +258,29 @@ export class TcgdexService {
     limit = EXPANSIONS_PAGE_DEFAULT,
     cursor?: string,
     q?: string,
+    lang: CatalogLanguage = 'en',
   ): Promise<PaginatedExpansionsDto> {
-    const all = await this.getAllExpansionsCached();
+    const all = (await this.getCatalogExpansions(lang)).map((expansion) =>
+      withEnglishName(expansion, englishSetName(expansion.id, lang)),
+    );
     const needle = q?.trim().toLowerCase();
     const filtered = needle
       ? all.filter(
           (expansion) =>
             expansion.name.toLowerCase().includes(needle) ||
-            expansion.serie.name.toLowerCase().includes(needle),
+            expansion.nameEn?.toLowerCase().includes(needle) ||
+            expansion.serie.name.toLowerCase().includes(needle) ||
+            expansion.id.toLowerCase() === needle ||
+            expansion.abbreviation?.toLowerCase() === needle ||
+            // "promo" trova le promo in ogni lingua (プロモカード, 特典卡).
+            (needle.startsWith('promo') && isPromoSet(expansion.name)),
         )
       : all;
 
     const offset = this.decodeCursor(cursor);
-    const items = filtered.slice(offset, offset + limit);
+    const items = filtered
+      .slice(offset, offset + limit)
+      .map((expansion) => withLogo(toPublicExpansion(expansion), lang));
     const nextOffset = offset + items.length;
     const nextCursor =
       nextOffset < filtered.length ? this.encodeCursor(nextOffset) : null;
@@ -161,14 +288,22 @@ export class TcgdexService {
     return { items, nextCursor, total: filtered.length };
   }
 
-  async getExpansionDetail(setId: string): Promise<ExpansionDetailDto> {
-    const cacheKey = `catalog:expansion:detail:${setId}`;
+  async getExpansionDetail(
+    setId: string,
+    lang: CatalogLanguage = 'en',
+  ): Promise<ExpansionDetailDto> {
+    const supplement = supplementSet(lang, setId);
+    if (supplement && !supplement.extendsTcgdex) {
+      return this.localizeExpansionDetail(this.supplementExpansionDetail(supplement, lang), lang);
+    }
+    if (!isTcgdexLanguage(lang)) throw new NotFoundException('Espansione non trovata');
+    const cacheKey = languageCacheKey(`catalog:expansion:detail:v5:${setId}`, lang);
     const cached = await this.redis.getJSON<ExpansionDetailDto>(cacheKey);
     if (cached) {
-      return cached;
+      return this.localizeExpansionDetail(this.withSupplementCards(cached, supplement, lang), lang);
     }
 
-    const set = await this.client.set.get(setId);
+    const set = await this.clients[lang].set.get(setId);
     if (!set || EXCLUDED_SERIES_SET.has(set.serie.id)) {
       throw new NotFoundException('Espansione non trovata');
     }
@@ -179,9 +314,9 @@ export class TcgdexService {
     const dto: ExpansionDetailDto = {
       ...this.toExpansionDto(set),
       cards: set.cards.map((card) => ({
-        id: card.id,
+        id: qualifyCatalogId(card.id, lang),
         name: card.name,
-        image: card.image ? card.getImageURL('high', 'webp') : null,
+        image: cardImageUrl(qualifyCatalogId(card.id, lang), card.image, 'high'),
         rarity: '',
         hp: null,
         types: [],
@@ -190,7 +325,53 @@ export class TcgdexService {
     };
 
     await this.redis.setJSON(cacheKey, dto, CACHE_TTL_SECONDS);
-    return dto;
+    return this.localizeExpansionDetail(this.withSupplementCards(dto, supplement, lang), lang);
+  }
+
+  // Espansione TCGdex con le carte del supplemento che le mancano (dopo la
+  // cache: il supplemento cambia con il codice, non con TCGdex).
+  private withSupplementCards(
+    dto: ExpansionDetailDto,
+    supplement: SupplementSet | undefined,
+    lang: CatalogLanguage,
+  ): ExpansionDetailDto {
+    if (!supplement?.extendsTcgdex) return dto;
+    const set = { id: dto.id, name: dto.name };
+    const added = supplement.cards.map((card) => supplementCardDto(card, set, lang));
+    const cards = [...dto.cards, ...added].sort(
+      (a, b) => compareLocalIds(localIdOf(a.id), localIdOf(b.id)),
+    );
+    return {
+      ...dto,
+      cardCount: { ...dto.cardCount, total: Math.max(dto.cardCount.total, cards.length) },
+      cards,
+    };
+  }
+
+  // Espansione che c'è solo nel supplemento.
+  private supplementExpansionDetail(supplement: SupplementSet, lang: CatalogLanguage): ExpansionDetailDto {
+    const set = { id: supplement.id, name: supplement.name };
+    return {
+      id: supplement.id,
+      name: supplement.name,
+      logo: null,
+      releaseDate: supplement.releaseDate,
+      cardCount: { total: supplement.cards.length, official: supplement.cards.length },
+      serie: supplement.serie,
+      cards: supplement.cards.map((card) => supplementCardDto(card, set, lang)),
+    };
+  }
+
+  // Nomi inglesi aggiunti dopo la cache: si aggiornano con il dizionario.
+  private localizeExpansionDetail(
+    dto: ExpansionDetailDto,
+    lang: CatalogLanguage,
+  ): ExpansionDetailDto {
+    if (lang === 'en') return withLogo(dto, lang);
+    return {
+      ...withEnglishName(withLogo(dto, lang), englishSetName(dto.id, lang)),
+      cards: dto.cards.map((card) => localizeCard(card, lang)),
+    };
   }
 
   async searchIllustrators(query: string, limit: number): Promise<string[]> {
@@ -266,23 +447,35 @@ export class TcgdexService {
 
   // Dettaglio di una singola carta, cacheato per id: usato sia per arricchire
   // gli slot dei binder sia (potenzialmente) altrove. Una sola chiamata
-  // TCGdex per carta, poi sempre dalla cache per 12 ore.
-  async getCardDetail(cardId: string): Promise<FeaturedCardDto | null> {
-    const cacheKey = `catalog:card:${cardId}`;
+  // TCGdex per carta, poi sempre dalla cache per 12 ore. Accetta gli id
+  // dell'app: "sv03.5-025" in inglese, "ja:SV2a-025" in giapponese,
+  // "zh-tw:S8b-001" in cinese.
+  async getCardDetail(appId: string): Promise<FeaturedCardDto | null> {
+    const ref = parseCatalogId(appId);
+    const added = supplementCard(ref.lang, ref.id);
+    if (added) {
+      const set = supplementSet(ref.lang, added.setId);
+      return localizeCard(
+        supplementCardDto(added, { id: added.setId, name: set?.name ?? added.setId }, ref.lang),
+        ref.lang,
+      );
+    }
+    if (!isTcgdexLanguage(ref.lang)) return null;
+    const cacheKey = `catalog:card:v5:${appId}`;
     const cached = await this.redis.getJSON<FeaturedCardDto>(cacheKey);
     if (cached) {
-      return cached;
+      return localizeCard(cached, ref.lang);
     }
 
-    const card = await this.client.card.get(cardId);
+    const card = await this.clients[ref.lang].card.get(ref.id);
     if (!card) {
       return null;
     }
 
     const dto: FeaturedCardDto = {
-      id: card.id,
+      id: qualifyCatalogId(card.id, ref.lang),
       name: card.name,
-      image: card.image ? card.getImageURL('high', 'webp') : null,
+      image: cardImageUrl(appId, card.image, 'high'),
       rarity: card.rarity,
       hp: card.hp ?? null,
       types: card.types ?? [],
@@ -290,58 +483,349 @@ export class TcgdexService {
     };
 
     await this.redis.setJSON(cacheKey, dto, CACHE_TTL_SECONDS);
-    return dto;
+    return localizeCard(dto, ref.lang);
   }
 
   // Riepilogo di un'espansione con l'elenco carte (id/localId/name), usato
   // per generare il checklist di un binder EXPANSION: una sola chiamata
   // TCGdex per l'intera espansione (set.get già include tutte le carte),
   // altrimenti bisognerebbe interrogare TCGdex una volta per carta.
-  async getExpansionSummary(setId: string): Promise<ExpansionSummaryDto | null> {
-    if ((await this.getExcludedSetIds()).includes(setId)) {
+  // Accetta gli id dell'app: "sv03.5" in inglese, "ja:SV2a" in giapponese;
+  // le carte tornano con id dell'app nella stessa lingua.
+  async getExpansionSummary(expansionId: string): Promise<ExpansionSummaryDto | null> {
+    const ref = parseCatalogId(expansionId);
+    if (ref.lang === 'en' && (await this.getExcludedSetIds()).includes(ref.id)) {
       return null;
     }
-    const cacheKey = `catalog:set:${setId}`;
+    const supplement = supplementSet(ref.lang, ref.id);
+    if (supplement && !supplement.extendsTcgdex) {
+      return this.withSupplementSummary(
+        { id: expansionId, name: supplement.name, logo: null, cards: [] },
+        { ...supplement, extendsTcgdex: true },
+        ref.lang,
+      );
+    }
+    if (!isTcgdexLanguage(ref.lang)) return null;
+    const cacheKey = `catalog:set:${expansionId}`;
     const cached = await this.redis.getJSON<ExpansionSummaryDto>(cacheKey);
     if (cached) {
-      return cached;
+      return this.withSupplementSummary(cached, supplement, ref.lang);
     }
 
-    const set = await this.client.set.get(setId);
-    if (!set) {
+    const set = await this.clients[ref.lang].set.get(ref.id);
+    if (!set || EXCLUDED_SERIES_SET.has(set.serie.id)) {
       return null;
     }
 
     const dto: ExpansionSummaryDto = {
-      id: set.id,
+      id: qualifyCatalogId(set.id, ref.lang),
       name: set.name,
       logo: set.logo ? `${set.logo}.png` : null,
       cards: set.cards.map((card) => ({
-        id: card.id,
+        id: qualifyCatalogId(card.id, ref.lang),
         localId: card.localId,
         name: card.name,
       })),
     };
 
     await this.redis.setJSON(cacheKey, dto, CACHE_TTL_SECONDS);
-    return dto;
+    return this.withSupplementSummary(dto, supplement, ref.lang);
   }
 
-  // Ricerca per nome via TCGdex `like` (contains, case-insensitive).
-  // Cache 1h sulla query normalizzata + pagina; i resume non portano il set,
-  // quindi arricchiamo con getCardDetail (a sua volta cachato 12h).
+  private withSupplementSummary(
+    dto: ExpansionSummaryDto,
+    supplement: SupplementSet | undefined,
+    lang: CatalogLanguage,
+  ): ExpansionSummaryDto {
+    const withSetLogo = { ...dto, logo: dto.logo ?? setLogo(lang, parseCatalogId(dto.id).id) };
+    if (!supplement?.extendsTcgdex) return withSetLogo;
+    const added = supplement.cards.map((card) => ({
+      id: qualifyCatalogId(card.id, lang),
+      localId: card.localId,
+      name: card.name,
+    }));
+    return {
+      ...withSetLogo,
+      cards: [...dto.cards, ...added].sort((a, b) => compareLocalIds(a.localId, b.localId)),
+    };
+  }
+
+  // Ricerca sull'indice in memoria di tutto il catalogo: nome, espansione e
+  // numero insieme, errori di battitura tollerati, ordine per pertinenza.
+  // Se l'indice non si può costruire (TCGdex irraggiungibile) si ripiega
+  // sulla ricerca diretta per nome di TCGdex.
   async searchCards(
     query: string,
     limit: number,
     page = 1,
+    lang: CatalogLanguage = 'en',
+    options: { sort?: CardSort; setIds?: string[] } = {},
   ): Promise<PaginatedCardSearchDto> {
     const normalized = normalizeSearchText(query);
+    try {
+      const index = await this.getCardIndex(lang);
+      // Il cinese semplificato ha già il nome inglese di ogni carta nell'indice.
+      const preMatched =
+        lang !== 'en' && isTcgdexLanguage(lang) && !isCjkQuery(normalized)
+          ? await this.speciesMatches(index, normalized, lang)
+          : undefined;
+      const result = searchCardIndex(index, normalized, { ...options, preMatched });
+      const offset = (page - 1) * limit;
+      return this.localizeSearch(
+        {
+          items: result.hits.slice(offset, offset + limit).map((card) => ({
+            id: card.id,
+            name: card.name,
+            image: card.image,
+            set: { id: card.set.id, name: card.set.name },
+          })),
+          page,
+          hasMore: offset + limit < result.hits.length,
+          total: result.hits.length,
+          approximate: result.approximate,
+          facets: { sets: result.facets },
+        },
+        lang,
+      );
+    } catch (error) {
+      this.logger.warn(`Indice carte "${lang}" non disponibile, ricerca diretta: ${String(error)}`);
+    }
+    return this.localizeSearch(await this.searchCardsDirect(normalized, limit, page, lang), lang);
+  }
+
+  private localizeSearch(dto: PaginatedCardSearchDto, lang: CatalogLanguage): PaginatedCardSearchDto {
+    if (lang === 'en') return dto;
+    return {
+      ...dto,
+      items: dto.items.map((card) => localizeCard(card, lang)),
+      ...(dto.facets && {
+        facets: {
+          sets: dto.facets.sets.map((set) => withEnglishName(set, englishSetName(set.id, lang))),
+        },
+      }),
+    };
+  }
+
+  // Carte giapponesi o cinesi delle specie il cui nome inglese è nella query:
+  // le parole del nome valgono come trovate per quelle carte.
+  private async speciesMatches(index: CardIndex, normalized: string, lang: TcgdexLanguage) {
+    const tokens = nameTokens(index, normalized);
+    if (tokens.length === 0) return undefined;
+    const cards = await this.getLocalizedCardsBySpeciesName(tokens.join(' '), lang);
+    return cards.length > 0 ? { ids: new Set(cards.map((card) => card.id)), tokens } : undefined;
+  }
+
+  private getCardIndex(lang: CatalogLanguage): Promise<CardIndex> {
+    const now = Date.now();
+    const entry = this.cardIndexes.get(lang);
+    if (entry && entry.expiresAt > now) {
+      return entry.index;
+    }
+    const index = this.buildCardIndexFor(lang);
+    this.cardIndexes.set(lang, { expiresAt: now + CARD_INDEX_TTL_MS, index });
+    // Un errore non resta in memoria: la prossima ricerca riprova.
+    index.catch(() => {
+      if (this.cardIndexes.get(lang)?.index === index) this.cardIndexes.delete(lang);
+    });
+    return index;
+  }
+
+  // Una chiamata TCGdex per l'elenco completo delle carte (~2 MB in inglese)
+  // più le espansioni già in cache.
+  private async buildCardIndexFor(lang: CatalogLanguage): Promise<CardIndex> {
+    const started = Date.now();
+    const [cards, expansions, excludedSetIds] = await Promise.all([
+      isTcgdexLanguage(lang) ? this.clients[lang].card.list() : Promise.resolve([]),
+      this.getCatalogExpansions(lang),
+      lang === 'en' ? this.getExcludedSetIds() : Promise.resolve([]),
+    ]);
+    const index = buildCardIndex(
+      cards.map((card) => ({
+        id: card.id,
+        localId: card.localId,
+        name: card.name,
+        image: card.image ?? null,
+        // Le carte giapponesi e cinesi si trovano anche con il nome inglese.
+        alias: englishSearchAlias(card.name, lang) ?? null,
+      })).concat(
+        supplementSets(lang).flatMap((set) =>
+          set.cards.map((card) => ({
+            id: card.id,
+            localId: card.localId,
+            name: card.name,
+            image: null,
+            imageUrl: card.image.low,
+            alias: card.nameEn ?? englishSearchAlias(card.name, lang) ?? null,
+          })),
+        ),
+      ),
+      expansions.map((expansion) => ({
+        id: expansion.id,
+        name: expansion.name,
+        alias: englishSetName(expansion.id, lang) ?? null,
+        releaseDate: expansion.releaseDate ?? '',
+        official: expansion.cardCount.official || null,
+        abbreviation: expansion.abbreviation ?? null,
+      })),
+      new Set(excludedSetIds),
+      (id) => qualifyCatalogId(id, lang),
+    );
+    this.logger.log(
+      `Indice carte "${lang}": ${index.cards.length} carte in ${Date.now() - started} ms`,
+    );
+    return index;
+  }
+
+  // Ricerca diretta per nome su TCGdex (`like`), senza indice.
+  private async searchCardsDirect(
+    normalized: string,
+    limit: number,
+    page: number,
+    lang: CatalogLanguage,
+  ): Promise<PaginatedCardSearchDto> {
+    if (!isTcgdexLanguage(lang)) return { items: [], page, hasMore: false };
+    if (lang !== 'en') {
+      return this.searchLocalizedCards(normalized, limit, page, lang);
+    }
     return this.runCardSearch(
       `catalog:cards:search:v2:${normalized}:${page}:${limit}`,
       new Query().like('name', normalized).paginate(page, limit),
       page,
       limit,
     );
+  }
+
+  // Carte giapponesi o cinesi. TCGdex in queste lingue conosce solo i nomi
+  // originali: una query in kana/kanji/hanzi cerca direttamente per nome; una
+  // in alfabeto latino passa dal nome inglese al numero di Pokédex e cerca
+  // quella specie nel catalogo (non trova quindi Allenatori ed Energie).
+  private async searchLocalizedCards(
+    normalized: string,
+    limit: number,
+    page: number,
+    lang: TcgdexLanguage,
+  ): Promise<PaginatedCardSearchDto> {
+    const cacheKey = `catalog:cards:search:${lang}:v5:${normalized}:${page}:${limit}`;
+    if (isCjkQuery(normalized)) {
+      return this.runCardSearch(
+        cacheKey,
+        new Query().like('name', normalized).paginate(page, limit),
+        page,
+        limit,
+        lang,
+      );
+    }
+
+    const cached = await this.redis.getJSON<PaginatedCardSearchDto>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const all = await this.getLocalizedCardsBySpeciesName(normalized, lang);
+    const offset = (page - 1) * limit;
+    const items = await Promise.all(
+      all.slice(offset, offset + limit).map(async (card) => {
+        const detail = await this.getCardDetail(card.id);
+        return {
+          id: card.id,
+          name: card.name,
+          image: card.image ?? detail?.image ?? null,
+          set: detail?.set ?? null,
+        } satisfies CardSearchResultDto;
+      }),
+    );
+
+    const dto: PaginatedCardSearchDto = {
+      items,
+      page,
+      hasMore: offset + limit < all.length,
+    };
+    await this.redis.setJSON(cacheKey, dto, SEARCH_CACHE_TTL_SECONDS);
+    return dto;
+  }
+
+  // Tutte le carte giapponesi o cinesi delle specie il cui nome inglese
+  // contiene la query, con quelle illustrate in testa. Cachato per query,
+  // non per pagina.
+  private async getLocalizedCardsBySpeciesName(
+    normalized: string,
+    lang: TcgdexLanguage,
+  ): Promise<{ id: string; name: string; image: string | null }[]> {
+    const cacheKey = `catalog:cards:search:${lang}:species:v5:${normalized}`;
+    const cached =
+      await this.redis.getJSON<{ id: string; name: string; image: string | null }[]>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    // Una carta inglese per nome distinto basta a leggere il numero di Pokédex.
+    const englishCards = await this.clients.en.card.list(
+      new Query().like('name', normalized).paginate(1, JA_NAME_LOOKUP_CARDS),
+    );
+    const byName = new Map<string, string>();
+    for (const card of englishCards) {
+      if (byName.size >= JA_NAME_LOOKUP_SPECIES) break;
+      if (!byName.has(card.name)) byName.set(card.name, card.id);
+    }
+    const details = await Promise.all(
+      [...byName.values()].map((id) =>
+        this.clients.en.card.get(id).catch((error) => {
+          this.logger.warn(`Dettaglio carta ${id} fallito: ${error}`);
+          return null;
+        }),
+      ),
+    );
+    const dexIds = distinctDexIds(
+      details.map((card) => card?.dexId),
+      JA_NAME_LOOKUP_SPECIES,
+    );
+
+    const seen = new Set<string>();
+    const cards: { id: string; name: string; image: string | null }[] = [];
+    for (const dexId of dexIds) {
+      const matches = await this.clients[lang].card
+        .list(new Query().equal('dexId', String(dexId)))
+        .catch((error) => {
+          this.logger.warn(`Carte "${lang}" della specie ${dexId} non disponibili: ${error}`);
+          return [];
+        });
+      // I cataloghi giapponese e cinese non hanno la serie Pocket: niente filtro.
+      for (const card of matches) {
+        if (seen.has(card.id)) continue;
+        seen.add(card.id);
+        cards.push({
+          id: qualifyCatalogId(card.id, lang),
+          name: card.name,
+          image: cardImageUrl(qualifyCatalogId(card.id, lang), card.image, 'low'),
+        });
+      }
+    }
+
+    const sorted = imagesFirst(cards);
+    await this.redis.setJSON(cacheKey, sorted, SEARCH_CACHE_TTL_SECONDS);
+    return sorted;
+  }
+
+  // Nome inglese di base di una specie (numero di Pokédex), per cercare le
+  // carte giapponesi dove i venditori le elencano in inglese.
+  async getSpeciesEnglishName(dexId: number): Promise<string | null> {
+    const cacheKey = `catalog:species-name:v1:${dexId}`;
+    const cached = await this.redis.getJSON<{ name: string | null }>(cacheKey);
+    if (cached) {
+      return cached.name;
+    }
+    const cards = await this.clients.en.card
+      .list(new Query().equal('dexId', String(dexId)).paginate(1, 40))
+      .catch((error) => {
+        this.logger.warn(`Nome della specie ${dexId} non disponibile: ${error}`);
+        return null;
+      });
+    if (!cards) {
+      return null;
+    }
+    const name = baseSpeciesName(cards.map((card) => card.name));
+    await this.redis.setJSON(cacheKey, { name }, CACHE_TTL_SECONDS);
+    return name;
   }
 
   // Ricerca chat: nome, illustratore e nome espansione, solo i campi compilati.
@@ -464,20 +948,22 @@ export class TcgdexService {
     searchQuery: Query,
     page: number,
     limit: number,
+    lang: TcgdexLanguage = 'en',
   ): Promise<PaginatedCardSearchDto> {
     const cached = await this.redis.getJSON<PaginatedCardSearchDto>(cacheKey);
     if (cached) {
       return cached;
     }
 
-    const results = await this.client.card.list(searchQuery);
-    const kept = await this.withoutExcludedCards(results);
+    const results = await this.clients[lang].card.list(searchQuery);
+    const kept = lang === 'en' ? await this.withoutExcludedCards(results) : results;
 
     const items = await Promise.all(
       kept.map(async (card) => {
-        const detail = await this.getCardDetail(card.id);
+        const appId = qualifyCatalogId(card.id, lang);
+        const detail = await this.getCardDetail(appId);
         return {
-          id: card.id,
+          id: appId,
           name: card.name,
           image: card.image
             ? card.getImageURL('low', 'webp')
@@ -533,9 +1019,19 @@ export class TcgdexService {
     return featured;
   }
 
-  private async getAllExpansionsCached(): Promise<ExpansionDto[]> {
-    const cacheKey = 'catalog:expansions:all';
-    const cached = await this.redis.getJSON<ExpansionDto[]>(cacheKey);
+  // Elenco delle espansioni come lo mostra l'app: in giapponese con il
+  // supplemento; nei cataloghi asiatici senza le espansioni senza carte (i
+  // segnaposto di TCGdex, come i "三連音爆" con codice CS).
+  private async getCatalogExpansions(lang: CatalogLanguage): Promise<CachedExpansion[]> {
+    const all = isTcgdexLanguage(lang) ? await this.getAllExpansionsCached(lang) : [];
+    if (lang === 'en') return all;
+    return withSupplementSets(all, lang).filter((expansion) => (expansion.listed ?? 1) > 0);
+  }
+
+  private async getAllExpansionsCached(lang: TcgdexLanguage = 'en'): Promise<CachedExpansion[]> {
+    const cacheKey = languageCacheKey('catalog:expansions:all:v3', lang);
+    const client = this.clients[lang];
+    const cached = await this.redis.getJSON<CachedExpansion[]>(cacheKey);
     if (cached) {
       return cached;
     }
@@ -543,16 +1039,16 @@ export class TcgdexService {
     // Senza paginate TCGdex restituisce l'intero elenco di set (centinaia).
     // I resume non hanno serie/releaseDate: arricchiamo a batch per filtrare
     // Pocket e ordinare per data.
-    const resumes = await this.client.set.list(
+    const resumes = await client.set.list(
       new Query().sort('releaseDate', 'DESC'),
     );
 
-    const expansions: ExpansionDto[] = [];
+    const expansions: CachedExpansion[] = [];
     for (let i = 0; i < resumes.length; i += SET_DETAIL_CONCURRENCY) {
       const batch = resumes.slice(i, i + SET_DETAIL_CONCURRENCY);
       const details = await Promise.all(
         batch.map((resume) =>
-          this.client.set.get(resume.id).catch((error) => {
+          client.set.get(resume.id).catch((error) => {
             this.logger.warn(`Dettaglio set ${resume.id} fallito: ${error}`);
             return null;
           }),
@@ -562,11 +1058,22 @@ export class TcgdexService {
         if (!set || EXCLUDED_SERIES_SET.has(set.serie.id)) {
           continue;
         }
-        expansions.push(this.toExpansionDto(set));
+        // I cataloghi asiatici elencano anche espansioni ancora senza carte
+        // (in cinese molti "三連音爆"): vuote, non servono.
+        if (lang !== 'en' && set.cardCount.total === 0) {
+          continue;
+        }
+        // La sigla c'è nei dati TCGdex ma non nei tipi dell'SDK.
+        const abbreviation = (set as { abbreviation?: { official?: string } }).abbreviation;
+        expansions.push({
+          ...this.toExpansionDto(set),
+          abbreviation: abbreviation?.official ?? null,
+          listed: set.cards?.length ?? 0,
+        });
       }
     }
 
-    expansions.sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
+    expansions.sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''));
     await this.redis.setJSON(cacheKey, expansions, CACHE_TTL_SECONDS);
     return expansions;
   }

@@ -31,7 +31,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 function displayFont() {
   const family = getComputedStyle(document.documentElement)
-    .getPropertyValue("--font-bricolage")
+    .getPropertyValue("--font-geist")
     .trim();
   return family || "sans-serif";
 }
@@ -346,7 +346,7 @@ export function BinderLibrary({
           }}
         >
           <PerspectiveCamera makeDefault position={[0, 0.2, 5.5]} fov={38} />
-          <color attach="background" args={["#07111f"]} />
+          <color attach="background" args={["#0a0d14"]} />
           <ambientLight intensity={0.72} />
           <directionalLight position={[1.5, 3.2, 4.5]} intensity={1.15} />
           <PauseOffscreen reduceMotion={reduceMotion} />

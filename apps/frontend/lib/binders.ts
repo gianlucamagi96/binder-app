@@ -1,6 +1,7 @@
 import type { FeaturedCard } from "@/lib/catalog";
 
-export type BinderType = "GAME" | "EXPANSION" | "FREE" | "ARTIST";
+/** COLLECTION è il binder personale "Le mie carte" dei "Ce l'ho": non si crea a mano. */
+export type BinderType = "GAME" | "EXPANSION" | "FREE" | "ARTIST" | "COLLECTION";
 
 export type BinderListItem = {
   id: string;
@@ -52,8 +53,20 @@ export type BinderDetail = {
 export type CardSearchResult = {
   id: string;
   name: string;
+  /** Nome inglese delle carte giapponesi e cinesi, quando è noto. */
+  nameEn?: string;
   image: string | null;
-  set?: { id: string; name: string } | null;
+  set?: { id: string; name: string; nameEn?: string } | null;
+};
+
+/** Segnare dentro un binder le carte possedute e quelle mancanti. */
+export type SlotOwnership = {
+  /** Posseduta ↔ mancante per la carta dello slot. */
+  onToggle: (slot: BinderSlot) => void;
+  /** Slot con un salvataggio in corso. */
+  pendingSlotIds: ReadonlySet<string>;
+  /** Modalità "Segna": un tocco sulla carta cambia stato invece di aprire l'editor. */
+  markMode: boolean;
 };
 
 // Stato visivo di uno slot, derivato interamente da tcgdexCardId/quantity:

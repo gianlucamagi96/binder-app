@@ -16,6 +16,9 @@ import {
 } from "lucide-react";
 import type { CardSearchResult, Expansion, FeaturedCard } from "@/lib/catalog";
 import {
+  CATALOG_HTML_LANG,
+  catalogLanguageOf,
+  displayName,
   fetchExpansions,
   searchCatalogCards,
   searchResultToFeaturedCard,
@@ -405,7 +408,7 @@ export function CommandSearch({ open, onOpenChange }: Props) {
                         return (
                           <Command.Item
                             key={result.id}
-                            value={`card-${result.id}-${result.name}`}
+                            value={`card-${result.id}-${result.name}-${result.nameEn ?? ""}`}
                             onSelect={() => openCardDetail(result)}
                             className="group flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] px-2 py-2 text-sm outline-none data-[selected=true]:bg-accent-soft"
                           >
@@ -423,10 +426,18 @@ export function CommandSearch({ open, onOpenChange }: Props) {
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="truncate font-semibold text-foreground">
-                                {result.name}
+                                {displayName(result)}
+                                {result.nameEn && (
+                                  <span
+                                    lang={CATALOG_HTML_LANG[catalogLanguageOf(result.id)]}
+                                    className="ml-1.5 text-xs font-normal text-foreground-muted"
+                                  >
+                                    {result.name}
+                                  </span>
+                                )}
                               </p>
                               <p className="truncate text-xs text-foreground-muted">
-                                {result.set?.name ?? "Espansione sconosciuta"}
+                                {result.set ? displayName(result.set) : "Espansione sconosciuta"}
                               </p>
                             </div>
                             <div className="flex shrink-0 items-center gap-1 opacity-100 sm:opacity-0 sm:group-data-[selected=true]:opacity-100 sm:group-hover:opacity-100">
@@ -513,7 +524,7 @@ export function CommandSearch({ open, onOpenChange }: Props) {
                       {expansions.map((expansion) => (
                         <Command.Item
                           key={expansion.id}
-                          value={`set-${expansion.id}-${expansion.name}`}
+                          value={`set-${expansion.id}-${expansion.name}-${expansion.nameEn ?? ""}`}
                           onSelect={() => openExpansion(expansion)}
                           className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] px-2 py-2.5 text-sm outline-none data-[selected=true]:bg-accent-soft"
                         >
@@ -531,7 +542,12 @@ export function CommandSearch({ open, onOpenChange }: Props) {
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="truncate font-semibold text-foreground">
-                              {expansion.name}
+                              {displayName(expansion)}
+                              {expansion.nameEn && (
+                                <span className="ml-1.5 text-xs font-normal text-foreground-muted">
+                                  {expansion.name}
+                                </span>
+                              )}
                             </p>
                             <p className="truncate text-xs text-foreground-muted">
                               {expansion.serie.name}

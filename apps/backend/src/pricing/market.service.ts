@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { tcgdexCardUrl } from '../catalog/catalog-language';
 import { RedisService } from '../redis/redis.service';
+import { cardImageUrl } from '../catalog/card-images';
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24;
 const TIMEOUT_MS = 8000;
@@ -33,7 +35,7 @@ export function toMarketCard(id: string, raw: RawCard): MarketCard {
     name: raw.name,
     setName: raw.set.name,
     localId: raw.localId,
-    image: raw.image ? `${raw.image}/low.webp` : null,
+    image: cardImageUrl(id, raw.image, 'low'),
     trend: amount(prices.trend) ?? amount(prices.avg30),
     trendFoil: amount(prices['trend-holo']) ?? amount(prices['avg30-holo']),
   };
@@ -48,11 +50,11 @@ export class MarketService {
   constructor(private readonly redis: RedisService) {}
 
   async getCard(cardId: string): Promise<MarketCard | null> {
-    const cacheKey = `pricing:market:v1:${cardId}`;
+    const cacheKey = `pricing:market:v5:${cardId}`;
     const cached = await this.redis.getJSON<MarketCard>(cacheKey);
     if (cached) return cached;
     try {
-      const res = await fetch(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(cardId)}`, {
+      const res = await fetch(tcgdexCardUrl(cardId), {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

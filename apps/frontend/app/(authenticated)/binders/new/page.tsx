@@ -1,17 +1,28 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { API_URL, type TcgGame } from "@/lib/auth";
-import type { Expansion } from "@/lib/catalog";
+import type { CatalogLanguage, Expansion } from "@/lib/catalog";
+import {
+  CATALOG_LANGUAGE_INFO,
+  CATALOG_LANGUAGES,
+  displayName,
+  fetchExpansions,
+  qualifyExpansionId,
+} from "@/lib/catalog";
+import { useCatalogLanguage } from "@/hooks/usePersistentChoice";
 import { addCardToBinder, type BinderType } from "@/lib/binders";
 import { clearScanSeed, readScanSeed, type ScanSeed } from "@/lib/scan/scan-seed";
 import { PageContainer, PageHeader } from "@/components/PageContainer";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Panel } from "@/components/ui/Panel";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TcgGameIcon } from "@/components/TcgGameIcon";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { cn } from "@/lib/cn";
 
 const TYPE_OPTIONS: { value: BinderType; label: string; description: string }[] = [
   {
@@ -27,6 +38,21 @@ const TYPE_OPTIONS: { value: BinderType; label: string; description: string }[] 
   { value: "GAME", label: "Gioco", description: "Binder libero associato a un gioco" },
   { value: "FREE", label: "Libero", description: "Nessun vincolo, riempilo come vuoi" },
 ];
+
+// Formati più comuni dei raccoglitori; "Personalizzato" apre righe e colonne.
+const FORMAT_PRESETS = [
+  { rows: 3, cols: 3, label: "3×3", hint: "9 tasche" },
+  { rows: 3, cols: 4, label: "3×4", hint: "12 tasche" },
+  { rows: 4, cols: 4, label: "4×4", hint: "16 tasche" },
+  { rows: 2, cols: 2, label: "2×2", hint: "4 tasche" },
+];
+
+type Step = "type" | "content" | "details";
+const STEP_LABELS: Record<Step, string> = {
+  type: "Tipo",
+  content: "Contenuto",
+  details: "Nome e formato",
+};
 
 export default function NewBinderPage() {
   const router = useRouter();
@@ -44,11 +70,29 @@ export default function NewBinderPage() {
   const [games, setGames] = useState<TcgGame[]>([]);
   const [expansions, setExpansions] = useState<Expansion[]>([]);
   const [expansionsLoading, setExpansionsLoading] = useState(true);
+  // Espansioni giapponesi e cinesi: caricate solo quando servono.
+  const [expansionLang, setExpansionLang] = useCatalogLanguage();
+  const [asianExpansions, setAsianExpansions] = useState<
+    Partial<Record<CatalogLanguage, Expansion[]>>
+  >({});
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [seed, setSeed] = useState<ScanSeed | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>("type");
+  const [customFormat, setCustomFormat] = useState(false);
+  // Nomi delle espansioni scelte, per proporre il nome del binder.
+  const [expansionNames, setExpansionNames] = useState<Record<string, string>>({});
+
+  // Il pulsante dell'assistente sale sopra la barra dei comandi su smartphone.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--fab-lift", "3.75rem");
+    return () => {
+      root.style.removeProperty("--fab-lift");
+    };
+  }, []);
 
   useEffect(() => {
     const stored = readScanSeed();
@@ -91,26 +135,106 @@ export default function NewBinderPage() {
     return () => window.clearTimeout(handle);
   }, [artistQuery, type]);
 
-  function toggleExpansion(id: string) {
+  const missingLang =
+    type === "EXPANSION" && expansionLang !== "en" && !asianExpansions[expansionLang]
+      ? expansionLang
+      : null;
+  useEffect(() => {
+    if (!missingLang) return;
+    let cancelled = false;
+    // Tutte le espansioni della lingua, 50 per pagina (il massimo del backend).
+    (async () => {
+      const items: Expansion[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 10; page++) {
+        const result = await fetchExpansions({ limit: 50, cursor, lang: missingLang });
+        items.push(...result.items);
+        cursor = result.nextCursor;
+        if (!cursor) break;
+      }
+      return items;
+    })()
+      .catch(() => [])
+      .then((items) => {
+        if (!cancelled) setAsianExpansions((current) => ({ ...current, [missingLang]: items }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [missingLang]);
+
+  const visibleExpansions =
+    expansionLang === "en" ? expansions : (asianExpansions[expansionLang] ?? []);
+  const visibleExpansionsLoading =
+    expansionLang === "en" ? expansionsLoading : !asianExpansions[expansionLang];
+
+  function toggleExpansion(id: string, label: string) {
+    setExpansionNames((current) => ({ ...current, [id]: label }));
     setSelectedExpansions((prev) =>
       prev.includes(id) ? prev.filter((e) => e !== id) : [...prev, id],
     );
   }
 
+  // Il Libero non ha contenuto da scegliere: si passa dal tipo al nome.
+  const steps: Step[] = type === "FREE" ? ["type", "details"] : ["type", "content", "details"];
+  const stepIndex = Math.max(0, steps.indexOf(step));
+  const isLastStep = stepIndex === steps.length - 1;
+
+  const contentProblem =
+    type === "EXPANSION" && selectedExpansions.length === 0
+      ? "Seleziona almeno una espansione"
+      : type === "ARTIST" && !selectedArtist
+        ? "Seleziona un artista"
+        : null;
+
+  function suggestedName(): string {
+    if (type === "EXPANSION" && selectedExpansions.length > 0) {
+      const first = expansionNames[selectedExpansions[0]] ?? "";
+      const others = selectedExpansions.length - 1;
+      return others > 0 ? `${first} + ${others}` : first;
+    }
+    if (type === "ARTIST" && selectedArtist) return selectedArtist;
+    if (type === "GAME") return games.find((game) => game.code === tcgGameCode)?.name ?? "";
+    return "";
+  }
+
+  function goTo(next: Step) {
+    setError(null);
+    if (next === "details" && !name.trim()) setName(suggestedName());
+    setStep(next);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function goNext() {
+    if (step === "content" && contentProblem) {
+      setError(contentProblem);
+      return;
+    }
+    const next = steps[stepIndex + 1];
+    if (next) goTo(next);
+  }
+
+  function goBack() {
+    const previous = steps[stepIndex - 1];
+    if (previous) goTo(previous);
+    else router.push("/binders");
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!isLastStep) {
+      goNext();
+      return;
+    }
     setError(null);
 
     if (!name.trim()) {
       setError("Inserisci un nome per il binder");
       return;
     }
-    if (type === "EXPANSION" && selectedExpansions.length === 0) {
-      setError("Seleziona almeno una espansione");
-      return;
-    }
-    if (type === "ARTIST" && !selectedArtist) {
-      setError("Seleziona un artista");
+    if (contentProblem) {
+      setStep("content");
+      setError(contentProblem);
       return;
     }
 
@@ -162,20 +286,69 @@ export default function NewBinderPage() {
     }
   }
 
+  const stepper = (
+    <ol className="flex items-center gap-2" aria-label="Passaggi">
+      {steps.map((item, index) => {
+        const done = index < stepIndex;
+        const current = index === stepIndex;
+        return (
+          <li key={item} className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span
+              className={cn(
+                "h-1 rounded-full transition-colors duration-300",
+                done || current ? "bg-accent-text" : "bg-surface-hover",
+              )}
+              aria-hidden
+            />
+            <span
+              aria-current={current ? "step" : undefined}
+              className={cn(
+                "text-xs leading-tight",
+                current ? "font-medium text-foreground" : "text-foreground-muted",
+              )}
+            >
+              {index + 1}. {STEP_LABELS[item]}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+
+  const nextLabel = isLastStep
+    ? submitting
+      ? "Creazione in corso..."
+      : "Crea binder"
+    : "Avanti";
+
+  const actions = (
+    <>
+      <Button type="button" variant="ghost" onClick={goBack} disabled={submitting}>
+        <ArrowLeft className="h-4 w-4" aria-hidden />
+        {stepIndex === 0 ? "Annulla" : "Indietro"}
+      </Button>
+      <Button
+        type="submit"
+        form="new-binder"
+        variant="ember"
+        disabled={submitting || (step === "content" && Boolean(contentProblem))}
+        className="min-w-[9rem] flex-1 sm:flex-none"
+      >
+        {nextLabel}
+        {!isLastStep && <ArrowRight className="h-4 w-4" aria-hidden />}
+      </Button>
+    </>
+  );
+
   return (
-    <PageContainer narrow className="gap-8">
+    <PageContainer narrow className="gap-6 sm:gap-8">
       <PageHeader
         eyebrow="Nuovo"
         title="Crea binder"
         description={
           seed
             ? "Il nome è già pronto e le carte scansionate verranno inserite appena crei il binder."
-            : "Scegli tipo, layout e contenuto iniziale."
-        }
-        action={
-          <Button href="/binders" variant="ghost" size="sm">
-            Annulla
-          </Button>
+            : "Tre passaggi: tipo, contenuto, nome e formato."
         }
       />
 
@@ -190,51 +363,67 @@ export default function NewBinderPage() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={card.image} alt="" className="h-full w-full object-contain" />
                   ) : (
-                    <span className="px-1 text-center text-[10px] text-foreground-muted">{card.name}</span>
+                    <span className="px-1 text-center text-[10px] text-foreground-muted">{displayName(card)}</span>
                   )}
                 </div>
-                <p className="mt-1 truncate text-xs font-medium text-foreground">{card.name}</p>
+                <p className="mt-1 truncate text-xs font-medium text-foreground">{displayName(card)}</p>
               </div>
             ))}
           </div>
         </Panel>
       )}
 
-      <Panel elevated className="p-5 sm:p-6">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-          <Input
-            label="Nome"
-            id="name"
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Es. Scarlet & Violet — Master Set"
-          />
+      <Panel elevated className="flex flex-col gap-6 p-5 sm:p-6">
+        {stepper}
 
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-foreground-secondary">Tipo</span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {TYPE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setType(option.value)}
-                  className={`flex min-h-[4.5rem] flex-col gap-1 rounded-[var(--radius-md)] border bg-background p-3 text-left transition-[border-color,box-shadow,background-color] duration-150 ${
-                    type === option.value
-                      ? "border-accent bg-accent-soft/40 shadow-sm ring-1 ring-accent/20"
-                      : "border-border hover:border-border-strong hover:bg-surface-hover"
-                  }`}
-                >
-                  <span className="text-sm font-semibold text-foreground">{option.label}</span>
-                  <span className="text-xs leading-snug text-foreground-muted">
-                    {option.description}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+        <form id="new-binder" onSubmit={handleSubmit} className="flex flex-col gap-6">
+          {step === "type" && (
+            <StepSection title="Che binder vuoi creare?">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {TYPE_OPTIONS.map((option) => {
+                  const selected = type === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setType(option.value);
+                        setError(null);
+                      }}
+                      className={cn(
+                        "relative flex min-h-[4.5rem] flex-col gap-1 rounded-[var(--radius-md)] border bg-background p-3 pr-10 text-left transition-[border-color,box-shadow,background-color] duration-150",
+                        selected
+                          ? "border-accent bg-accent-soft/40 shadow-sm ring-1 ring-accent/20"
+                          : "border-border hover:border-border-strong hover:bg-surface-hover",
+                      )}
+                    >
+                      <span className="text-sm font-semibold text-foreground">{option.label}</span>
+                      <span className="text-xs leading-snug text-foreground-muted">
+                        {option.description}
+                      </span>
+                      {selected && (
+                        <span className="absolute right-3 top-3 inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent-text text-background">
+                          <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </StepSection>
+          )}
 
+          {step === "content" && (
+            <StepSection
+              title={
+                type === "EXPANSION"
+                  ? "Quali espansioni?"
+                  : type === "ARTIST"
+                    ? "Quale illustratore?"
+                    : "Per quale gioco?"
+              }
+            >
           {type === "GAME" && (
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium text-foreground-secondary">Gioco</span>
@@ -274,26 +463,46 @@ export default function NewBinderPage() {
 
           {type === "EXPANSION" && (
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-foreground-secondary">
-                Espansioni{" "}
-                <span className="font-mono text-foreground-muted">
-                  ({selectedExpansions.length})
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium text-foreground-secondary">
+                  Espansioni{" "}
+                  <span className="font-mono text-foreground-muted">
+                    ({selectedExpansions.length})
+                  </span>
                 </span>
-              </span>
-              {expansionsLoading && (
+                <SegmentedControl<CatalogLanguage>
+                  label="Lingua delle espansioni"
+                  size="sm"
+                  value={expansionLang}
+                  onChange={setExpansionLang}
+                  options={CATALOG_LANGUAGES.map((value) => ({
+                    value,
+                    label: CATALOG_LANGUAGE_INFO[value].code,
+                    title: `Espansioni ${CATALOG_LANGUAGE_INFO[value].adjectivePlural}`,
+                  }))}
+                />
+              </div>
+              {visibleExpansionsLoading && (
                 <div className="flex flex-col gap-2">
                   {Array.from({ length: 4 }).map((_, i) => (
                     <Skeleton key={i} className="h-10 w-full" />
                   ))}
                 </div>
               )}
-              {!expansionsLoading && (
-                <div className="flex max-h-64 flex-col gap-0.5 overflow-y-auto rounded-[var(--radius-md)] border border-border bg-background p-1.5">
-                  {expansions.map((expansion) => {
-                    const checked = selectedExpansions.includes(expansion.id);
+              {!visibleExpansionsLoading && visibleExpansions.length === 0 && (
+                <p className="rounded-[var(--radius-md)] border border-border bg-background px-3 py-4 text-center text-xs text-foreground-muted">
+                  Espansioni non disponibili al momento.
+                </p>
+              )}
+              {!visibleExpansionsLoading && visibleExpansions.length > 0 && (
+                <div className="flex max-h-[26rem] flex-col gap-0.5 overflow-y-auto rounded-[var(--radius-md)] border border-border bg-background p-1.5">
+                  {visibleExpansions.map((expansion) => {
+                    // Le espansioni giapponesi e cinesi si salvano con il prefisso ("ja:", "zh-tw:", "zh-cn:").
+                    const id = qualifyExpansionId(expansion.id, expansionLang);
+                    const checked = selectedExpansions.includes(id);
                     return (
                       <label
-                        key={expansion.id}
+                        key={id}
                         className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-2 transition-colors duration-150 ${
                           checked ? "bg-accent-soft/60" : "hover:bg-surface-hover"
                         }`}
@@ -301,10 +510,15 @@ export default function NewBinderPage() {
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() => toggleExpansion(expansion.id)}
+                          onChange={() => toggleExpansion(id, displayName(expansion))}
                           className="size-4 accent-accent"
                         />
-                        <span className="flex-1 text-sm text-foreground">{expansion.name}</span>
+                        <span className="flex-1 text-sm text-foreground">{displayName(expansion)}</span>
+                        {expansionLang !== "en" && (
+                          <span className="font-mono text-[11px] text-foreground-muted">
+                            {expansion.id}
+                          </span>
+                        )}
                         <span className="font-mono text-xs text-foreground-muted">
                           {expansion.cardCount.total}
                         </span>
@@ -362,33 +576,100 @@ export default function NewBinderPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
-            <Input
-              label="Righe"
-              id="rows"
-              type="number"
-              min={1}
-              max={10}
-              inputMode="numeric"
-              value={rows}
-              onChange={(e) => setRows(Number(e.target.value))}
-              className="font-mono"
-            />
-            <Input
-              label="Colonne"
-              id="cols"
-              type="number"
-              min={1}
-              max={10}
-              inputMode="numeric"
-              value={cols}
-              onChange={(e) => setCols(Number(e.target.value))}
-              className="font-mono"
-            />
-          </div>
+            </StepSection>
+          )}
+
+          {step === "details" && (
+            <StepSection title="Nome e formato">
+              <Input
+                label="Nome"
+                id="name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Es. Scarlet & Violet — Master Set"
+              />
+
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-medium text-foreground-secondary">Tasche per pagina</span>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {FORMAT_PRESETS.map((preset) => {
+                    const selected = !customFormat && rows === preset.rows && cols === preset.cols;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setCustomFormat(false);
+                          setRows(preset.rows);
+                          setCols(preset.cols);
+                        }}
+                        className={cn(
+                          "flex flex-col items-center gap-0.5 rounded-[var(--radius-md)] border bg-background px-2 py-2.5 transition-colors duration-150",
+                          selected
+                            ? "border-accent bg-accent-soft/40 ring-1 ring-accent/20"
+                            : "border-border hover:border-border-strong hover:bg-surface-hover",
+                        )}
+                      >
+                        <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                          {preset.label}
+                        </span>
+                        <span className="text-[11px] text-foreground-muted">{preset.hint}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    aria-pressed={customFormat}
+                    onClick={() => setCustomFormat(true)}
+                    className={cn(
+                      "col-span-2 flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-md)] border bg-background px-2 py-2.5 text-sm font-medium text-foreground transition-colors duration-150 sm:col-span-1",
+                      customFormat
+                        ? "border-accent bg-accent-soft/40 ring-1 ring-accent/20"
+                        : "border-border hover:border-border-strong hover:bg-surface-hover",
+                    )}
+                  >
+                    Personalizzato
+                  </button>
+                </div>
+              </div>
+
+              {customFormat && (
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label="Righe"
+                    id="rows"
+                    type="number"
+                    min={1}
+                    max={10}
+                    inputMode="numeric"
+                    value={rows}
+                    onChange={(e) => setRows(Number(e.target.value))}
+                    className="font-mono"
+                  />
+                  <Input
+                    label="Colonne"
+                    id="cols"
+                    type="number"
+                    min={1}
+                    max={10}
+                    inputMode="numeric"
+                    value={cols}
+                    onChange={(e) => setCols(Number(e.target.value))}
+                    className="font-mono"
+                  />
+                </div>
+              )}
+            </StepSection>
+          )}
 
           {error && (
-            <p className="rounded-[var(--radius-md)] bg-danger-soft px-3 py-2 text-sm text-danger-foreground">
+            <p
+              role="alert"
+              className="rounded-[var(--radius-md)] bg-danger-soft px-3 py-2 text-sm text-danger-foreground"
+            >
               {error}
             </p>
           )}
@@ -397,12 +678,29 @@ export default function NewBinderPage() {
               Apri il binder creato
             </Button>
           )}
-
-          <Button type="submit" variant="ember" disabled={submitting} className="w-full">
-            {submitting ? "Creazione in corso..." : "Crea binder"}
-          </Button>
         </form>
+
+        <div className="hidden items-center justify-between gap-3 border-t border-border pt-5 md:flex">
+          {actions}
+        </div>
       </Panel>
+
+      {/* Su smartphone i comandi restano a portata di pollice, sopra la barra in basso. */}
+      <div className="h-16 md:hidden" aria-hidden />
+      <div className="fixed inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-20 px-3 md:hidden">
+        <div className="mx-auto flex max-w-md items-center gap-2 rounded-full border border-border-strong/70 bg-surface/90 p-1.5 shadow-lg backdrop-blur-xl">
+          {actions}
+        </div>
+      </div>
     </PageContainer>
+  );
+}
+
+function StepSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex animate-fade-in flex-col gap-4">
+      <h2 className="text-base font-semibold text-foreground">{title}</h2>
+      {children}
+    </section>
   );
 }

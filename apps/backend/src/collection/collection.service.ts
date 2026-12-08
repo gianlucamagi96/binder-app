@@ -2,9 +2,10 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { TcgdexService } from '../catalog/tcgdex.service';
 import { MarketService } from '../pricing/market.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { OwnedCardsService } from './owned-cards.service';
 import { readImportRows, toCsv, type ImportRow, type RowError } from './csv';
 import { planImport } from './import-plan';
-import { findDuplicates, summarizeBinder, type BinderInput } from './valuation';
+import { countableBinders, findDuplicates, summarizeBinder, type BinderInput } from './valuation';
 
 const MAX_IMPORT_ROWS = 500;
 
@@ -22,10 +23,11 @@ export class CollectionService {
     private readonly prisma: PrismaService,
     private readonly market: MarketService,
     private readonly tcgdex: TcgdexService,
+    private readonly ownership: OwnedCardsService,
   ) {}
 
   async summary(userId: string) {
-    const binders = await this.loadBinders(userId);
+    const binders = countableBinders(await this.loadBinders(userId));
     const cards = await this.market.getCards(
       binders.flatMap((b) =>
         b.slots.flatMap((s) =>
@@ -45,7 +47,7 @@ export class CollectionService {
   }
 
   async duplicates(userId: string) {
-    const binders = await this.loadBinders(userId);
+    const binders = countableBinders(await this.loadBinders(userId));
     return findDuplicates(binders, await this.ownedCards(binders));
   }
 
@@ -118,6 +120,11 @@ export class CollectionService {
         });
       }
     }, { timeout: 30_000 });
+    // Le carte importate seguono lo stato unico di "Le mie carte".
+    await this.ownership.reconcile(
+      userId,
+      binder.type === 'COLLECTION' ? {} : { binderId },
+    );
 
     return {
       imported: updates.length + overflow.length,
