@@ -9,6 +9,6 @@ import { MarketService } from './market.service';
   imports: [CatalogModule],
   controllers: [PricingController],
   providers: [PricingService, EbayClient, MarketService],
-  exports: [MarketService],
+  exports: [MarketService, EbayClient, PricingService],
 })
 export class PricingModule {}

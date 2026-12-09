@@ -14,14 +14,18 @@ import { listCompatibleBinders } from "@/lib/scan/compatible-binders";
 import { cropBoxUrl } from "@/lib/scan/prepare-photo";
 import { ScanRequestError, submitScan } from "@/lib/scan/scan-api";
 import { writeScanSeed } from "@/lib/scan/scan-seed";
+import { addManyToWishlist, fetchWishlists, type WishlistSummary } from "@/lib/wishlist";
 
 type Step = "capture" | "analyzing" | "review" | "empty" | "done";
 
 type SaveResult = {
-  binderId: string;
-  binderName: string;
+  kind: "binder" | "wishlist";
+  targetId: string;
+  targetName: string;
   added: number;
   failed: string[];
+  /** Avvisi non bloccanti (es. carte già presenti). */
+  notes?: string[];
 };
 
 export function ScanStudio() {
@@ -40,6 +44,10 @@ export function ScanStudio() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [result, setResult] = useState<SaveResult | null>(null);
+  const [wishlists, setWishlists] = useState<WishlistSummary[]>([]);
+  const [wishlistsLoading, setWishlistsLoading] = useState(false);
+  const [wishlistsError, setWishlistsError] = useState<string | null>(null);
+  const [wishlistPickerOpen, setWishlistPickerOpen] = useState(false);
 
   function trackUrl(url: string) {
     urlsRef.current.push(url);
@@ -97,7 +105,58 @@ export function ScanStudio() {
     return detections.filter((item) => item.accepted && !item.removed && item.selected);
   }
 
+  async function openWishlistPicker() {
+    setPickerOpen(false);
+    setSaveError(null);
+    setWishlistPickerOpen(true);
+    setWishlistsError(null);
+    setWishlistsLoading(true);
+    try {
+      const lists = await fetchWishlists();
+      // Le liste da fiera prima: è lì che servono le carte viste a un banco.
+      setWishlists([...lists].sort((a, b) => Number(b.type === "MARKET") - Number(a.type === "MARKET")));
+    } catch {
+      setWishlists([]);
+      setWishlistsError("Non riesco a caricare le wishlist. Riprova.");
+    } finally {
+      setWishlistsLoading(false);
+    }
+  }
+
+  async function saveWishlist(wishlistId: string) {
+    const ids = kept()
+      .map((item) => item.selected?.id)
+      .filter((id): id is string => Boolean(id));
+    if (!wishlistId || ids.length === 0) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const outcome = await addManyToWishlist(wishlistId, ids);
+      const already = outcome.total - outcome.added - outcome.excluded;
+      setResult({
+        kind: "wishlist",
+        targetId: wishlistId,
+        targetName: wishlists.find((list) => list.id === wishlistId)?.name ?? "Wishlist",
+        added: outcome.added,
+        failed: [],
+        notes: [
+          ...(already > 0 ? [`${already === 1 ? "1 carta era" : `${already} carte erano`} già nella lista.`] : []),
+          ...(outcome.excluded > 0
+            ? [`${outcome.excluded === 1 ? "1 carta non si può" : `${outcome.excluded} carte non si possono`} aggiungere (Pokémon TCG Pocket).`]
+            : []),
+        ],
+      });
+      setStep("done");
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Salvataggio non riuscito");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function openPicker() {
+    setWishlistPickerOpen(false);
+    setSaveError(null);
     setPickerOpen(true);
     setBindersError(null);
     setBindersLoading(true);
@@ -146,8 +205,9 @@ export function ScanStudio() {
         }
       }
       setResult({
-        binderId,
-        binderName: binder?.name ?? "Binder",
+        kind: "binder",
+        targetId: binderId,
+        targetName: binder?.name ?? "Binder",
         added,
         failed,
       });
@@ -166,6 +226,7 @@ export function ScanStudio() {
     setFormatError(null);
     setCaptureError(null);
     setPickerOpen(false);
+    setWishlistPickerOpen(false);
     setStep("capture");
   }
 
@@ -239,6 +300,13 @@ export function ScanStudio() {
           onClosePicker={() => setPickerOpen(false)}
           onSaveBinder={(binderId) => void saveBinder(binderId)}
           onCreateBinder={createBinder}
+          wishlists={wishlists}
+          wishlistsLoading={wishlistsLoading}
+          wishlistsError={wishlistsError}
+          wishlistPickerOpen={wishlistPickerOpen}
+          onOpenWishlistPicker={() => void openWishlistPicker()}
+          onCloseWishlistPicker={() => setWishlistPickerOpen(false)}
+          onSaveWishlist={(wishlistId) => void saveWishlist(wishlistId)}
         />
       )}
 
@@ -248,9 +316,16 @@ export function ScanStudio() {
             {result.added === 0
               ? "Nessuna carta inserita"
               : result.added === 1
-                ? `1 carta in ${result.binderName}`
-                : `${result.added} carte in ${result.binderName}`}
+                ? `1 carta in ${result.targetName}`
+                : `${result.added} carte in ${result.targetName}`}
           </h2>
+          {result.notes && result.notes.length > 0 && (
+            <ul className="flex flex-col gap-1 text-sm text-foreground-muted">
+              {result.notes.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
           {result.failed.length > 0 && (
             <ul className="flex flex-col gap-1 text-sm text-danger-foreground">
               {result.failed.map((line) => (
@@ -259,8 +334,11 @@ export function ScanStudio() {
             </ul>
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button href={`/binders/${result.binderId}`} variant="ember">
-              Apri binder
+            <Button
+              href={result.kind === "binder" ? `/binders/${result.targetId}` : `/wishlist/${result.targetId}`}
+              variant="ember"
+            >
+              {result.kind === "binder" ? "Apri binder" : "Apri wishlist"}
             </Button>
             <Button variant="secondary" onClick={retake}>
               Nuova scansione

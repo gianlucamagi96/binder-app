@@ -9,6 +9,7 @@ const SEARCH_LIMIT = 100;
 const TIMEOUT_MS = 8000;
 
 type SearchResponse = {
+  next?: string;
   itemSummaries?: {
     title: string;
     itemWebUrl: string;
@@ -28,16 +29,32 @@ export class EbayClient {
   }
 
   // Restituisce null se eBay non è configurato o non risponde.
-  async searchActiveListings(query: string): Promise<EbayListing[] | null> {
+  // `pages` pagine da 100 inserzioni: le gradate di una carta sono spesso più di 100.
+  async searchActiveListings(query: string, pages = 1): Promise<EbayListing[] | null> {
     if (!process.env.EBAY_CLIENT_ID || !process.env.EBAY_CLIENT_SECRET) {
       return null;
     }
+    const all: EbayListing[] = [];
+    for (let page = 0; page < pages; page++) {
+      const batch = await this.searchPage(query, page * SEARCH_LIMIT);
+      if (batch === null) return page === 0 ? null : all;
+      all.push(...batch.listings);
+      if (!batch.more) break;
+    }
+    return all;
+  }
+
+  private async searchPage(
+    query: string,
+    offset: number,
+  ): Promise<{ listings: EbayListing[]; more: boolean } | null> {
     try {
       const params = new URLSearchParams({
         q: query,
         category_ids: EBAY_CARD_CATEGORY,
         filter: 'buyingOptions:{FIXED_PRICE}',
         limit: String(SEARCH_LIMIT),
+        offset: String(offset),
       });
       const res = await fetch(`${API}/buy/browse/v1/item_summary/search?${params}`, {
         headers: {
@@ -51,11 +68,15 @@ export class EbayClient {
         throw new Error(`HTTP ${res.status}`);
       }
       const body = (await res.json()) as SearchResponse;
-      return (body.itemSummaries ?? []).flatMap((item) =>
-        item.price?.currency === 'EUR'
-          ? [{ title: item.title, price: Number(item.price.value), url: item.itemWebUrl }]
-          : [],
-      );
+      const items = body.itemSummaries ?? [];
+      return {
+        listings: items.flatMap((item) =>
+          item.price?.currency === 'EUR'
+            ? [{ title: item.title, price: Number(item.price.value), url: item.itemWebUrl }]
+            : [],
+        ),
+        more: items.length === SEARCH_LIMIT && Boolean(body.next),
+      };
     } catch (error) {
       this.logger.warn(`Ricerca eBay fallita: ${String(error)}`);
       return null;

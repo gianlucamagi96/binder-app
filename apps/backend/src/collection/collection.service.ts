@@ -5,7 +5,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OwnedCardsService } from './owned-cards.service';
 import { readImportRows, toCsv, type ImportRow, type RowError } from './csv';
 import { planImport } from './import-plan';
-import { countableBinders, findDuplicates, summarizeBinder, type BinderInput } from './valuation';
+import { GradedService } from '../graded/graded.service';
+import {
+  countableBinders,
+  findDuplicates,
+  summarizeBinder,
+  type BinderInput,
+  type GradedPrices,
+} from './valuation';
 
 const MAX_IMPORT_ROWS = 500;
 
@@ -24,6 +31,7 @@ export class CollectionService {
     private readonly market: MarketService,
     private readonly tcgdex: TcgdexService,
     private readonly ownership: OwnedCardsService,
+    private readonly graded: GradedService,
   ) {}
 
   async summary(userId: string) {
@@ -37,18 +45,33 @@ export class CollectionService {
         ),
       ),
     );
-    const summaries = binders.map((b) => summarizeBinder(b, cards));
+    const graded = await this.gradedPrices(binders);
+    const summaries = binders.map((b) => summarizeBinder(b, cards, graded));
     return {
       value: Math.round(summaries.reduce((t, b) => t + b.value, 0) * 100) / 100,
       copies: summaries.reduce((t, b) => t + b.copies, 0),
       unpriced: summaries.reduce((t, b) => t + b.unpriced, 0),
+      graded: summaries.reduce((t, b) => t + (b.graded ?? 0), 0),
+      gradedAtRawPrice: summaries.reduce((t, b) => t + (b.gradedAtRawPrice ?? 0), 0),
       binders: summaries,
     };
   }
 
   async duplicates(userId: string) {
     const binders = countableBinders(await this.loadBinders(userId));
-    return findDuplicates(binders, await this.ownedCards(binders));
+    return findDuplicates(binders, await this.ownedCards(binders), await this.gradedPrices(binders));
+  }
+
+  /** Prezzi delle gradate che contano nel valore (una per carta, nel suo binder). */
+  private gradedPrices(binders: BinderInput[]): Promise<GradedPrices> {
+    const slots = binders.flatMap((b) =>
+      (b.countedSlots ?? b.slots).flatMap((s) =>
+        s.tcgdexCardId && s.quantity >= 1 && s.gradingCompany && s.grade
+          ? [{ tcgdexCardId: s.tcgdexCardId, gradingCompany: s.gradingCompany, grade: s.grade }]
+          : [],
+      ),
+    );
+    return slots.length > 0 ? this.graded.priceMap(slots) : Promise.resolve(new Map());
   }
 
   async exportCsv(userId: string): Promise<string> {

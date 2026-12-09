@@ -267,7 +267,7 @@ export function CardDetailModal({ card, onClose }: Props) {
                   >
                     {wishlists.map((list) => (
                       <option key={list.id} value={list.id}>
-                        {list.name}
+                        {list.type === "MARKET" ? `${list.name} · fiera` : list.name}
                       </option>
                     ))}
                   </Select>
@@ -297,6 +297,14 @@ export function CardDetailModal({ card, onClose }: Props) {
                 setAttributes((current) => ({ ...current, ...filters }))
               }
             />
+            <Link
+              href={`/gradate?tab=carta&card=${encodeURIComponent(card.id)}`}
+              onClick={onClose}
+              className="group -mt-2 inline-flex w-fit items-center gap-1 text-[13px] font-medium text-accent-text hover:underline"
+            >
+              Prezzi gradati e population (PSA, BGS, CGC, CCC, GRAAD)
+              <ArrowUpRight className="h-3.5 w-3.5 opacity-70 group-hover:opacity-100" aria-hidden />
+            </Link>
 
             <section
               aria-labelledby={`${titleId}-binder`}

@@ -14,6 +14,8 @@ Stato al 22 novembre 2026. Le voci "Da fare" sono proposte da validare, non impe
 - [x] Dashboard e navigazione per pagine del binder
 - [x] Catalogo: in evidenza solo i set con artwork
 - [x] Posseduta/mancante unico per carta: «Le mie carte» e tutti i binder restano allineati (`npm run sync:ownership` per i dati esistenti); nel valore e nei doppioni ogni carta conta una volta
+- [x] Wishlist «Mercato / fiera»: valore di mercato della lista, priorità Alta/Media/Bassa con ordine manuale, prezzo pagato per carta (la carta diventa "Ce l'ho") e confronto col mercato; carte aggiungibili anche dallo scanner
+- [x] Sezione «Carte gradate» (PSA, BGS, CGC, CCC, GRAAD): panoramica di mercato, prezzi per società e voto dalle inserzioni eBay attive (prezzi richiesti, non vendite), andamento giornaliero, verifica dei certificati e population PSA via API ufficiale, link ai pop report ufficiali; gradazione e certificato nelle tasche dei binder, con le gradate valutate al prezzo del loro voto
 
 ### Sicurezza account
 - [x] Sessioni per dispositivo
@@ -40,6 +42,8 @@ Stato al 22 novembre 2026. Le voci "Da fare" sono proposte da validare, non impe
 - [ ] Unire il branch `riconoscimento-self-hosted` in `main` dopo verifica di lint, test e build
 - [ ] Normalizzare i fine riga (`.gitattributes`, `core.autocrlf`): ogni commit segnala avvisi LF/CRLF
 - [ ] Aggiornare il README: descrivere `recognizer`, avvio locale e variabili d'ambiente
+- [ ] Gradate: richiedere il token dell'API pubblica PSA (`PSA_API_TOKEN`) e verificarne i termini d'uso prima di attivarlo
+- [ ] Gradate: aggiungere società, voto e certificato all'esportazione/importazione CSV della collezione
 
 ## Breve termine
 

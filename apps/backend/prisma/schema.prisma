@@ -23,6 +23,7 @@ model User {
 
   binders   Binder[]
   wishlists Wishlist[]
+  gradedWatches GradedWatch[]
   sessions  Session[]
 
   createdAt DateTime @default(now())
@@ -49,12 +50,26 @@ model Session {
 }
 
 // Contenitore nominato: un utente può avere più wishlist.
+// STANDARD: lista desiderata. MARKET: lista per mercati e fiere, con valore
+// di mercato, priorità e prezzo pagato.
+enum WishlistType {
+  STANDARD
+  MARKET
+}
+
+enum WishlistPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
 model Wishlist {
   id     String @id @default(uuid())
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   name String
+  type WishlistType @default(STANDARD)
 
   items WishlistItem[]
 
@@ -72,6 +87,13 @@ model WishlistItem {
 
   tcgdexCardId String
   note         String?
+
+  // Liste da fiera: livello e ordine manuale dentro il livello.
+  priority WishlistPriority @default(MEDIUM)
+  position Int              @default(0)
+  // Prezzo pagato in EUR: valorizzato quando la carta è stata presa.
+  purchasePrice Decimal?  @db.Decimal(10, 2)
+  purchasedAt   DateTime?
 
   createdAt DateTime @default(now())
 
@@ -161,6 +183,65 @@ model BinderSlot {
   // Sigla della lingua (IT, EN, ...) e variante di stampa (normal, holo, ...).
   language     String?
   variant      String?
+  // Carta gradata: società, voto (es. "10", "9.5", "10 BL") e numero del certificato.
+  gradingCompany GradingCompany?
+  grade          String?
+  certNumber     String?
 
   @@unique([pageId, position])
+}
+
+enum GradingCompany {
+  PSA
+  BGS
+  CGC
+  CCC
+  GRAAD
+}
+
+// Prezzo di una gradata (inserzioni eBay attive) fotografato una volta al
+// giorno: serve per l'andamento nella dashboard.
+model GradedPriceSnapshot {
+  id           String         @id @default(uuid())
+  tcgdexCardId String
+  company      GradingCompany
+  grade        String
+  day          DateTime       @db.Date
+  median       Decimal        @db.Decimal(10, 2)
+  low          Decimal        @db.Decimal(10, 2)
+  count        Int
+  createdAt    DateTime       @default(now())
+
+  @@unique([tcgdexCardId, company, grade, day])
+  @@index([tcgdexCardId, day])
+}
+
+// Carte seguite nella dashboard delle gradate.
+model GradedWatch {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tcgdexCardId String
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, tcgdexCardId])
+}
+
+// Certificati letti dalle API ufficiali (oggi solo PSA): dati pubblici,
+// conservati per non consumare la quota giornaliera e per la population.
+model GradedCert {
+  id               String         @id @default(uuid())
+  company          GradingCompany
+  certNumber       String
+  // Carta del catalogo a cui corrisponde, quando è stata riconosciuta o scelta.
+  tcgdexCardId     String?
+  grade            String?
+  description      String?
+  totalPopulation  Int?
+  populationHigher Int?
+  data             Json
+  fetchedAt        DateTime       @default(now())
+
+  @@unique([company, certNumber])
+  @@index([tcgdexCardId])
 }

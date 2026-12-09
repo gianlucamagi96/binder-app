@@ -34,6 +34,19 @@ export const RATE_LIMITS = {
     windowSeconds: 10 * 60,
     message: 'Hai richiesto molti prezzi di fila. Riprova tra qualche minuto.',
   },
+  graded: {
+    name: 'graded',
+    limit: 60,
+    windowSeconds: 10 * 60,
+    message: 'Hai consultato molte gradate di fila. Riprova tra qualche minuto.',
+  },
+  // Le API PSA hanno una quota giornaliera condivisa: pochi certificati nuovi a testa.
+  psaCert: {
+    name: 'psa-cert',
+    limit: 30,
+    windowSeconds: 24 * 60 * 60,
+    message: 'Hai verificato molti certificati PSA oggi. Riprova domani.',
+  },
   chat: {
     name: 'chat',
     limit: 30,

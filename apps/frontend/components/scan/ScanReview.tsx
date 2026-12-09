@@ -9,6 +9,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Select } from "@/components/ui/Select";
 import { searchCatalogCards } from "@/lib/catalog";
 import type { BinderListItem } from "@/lib/binders";
+import type { WishlistSummary } from "@/lib/wishlist";
 import type { ScanBox, ScanCandidate } from "@/lib/scan/scan-api";
 
 export type ReviewDetection = {
@@ -35,6 +36,13 @@ export function ScanReview({
   onClosePicker,
   onSaveBinder,
   onCreateBinder,
+  wishlists,
+  wishlistsLoading,
+  wishlistsError,
+  wishlistPickerOpen,
+  onOpenWishlistPicker,
+  onCloseWishlistPicker,
+  onSaveWishlist,
 }: {
   detections: ReviewDetection[];
   binders: BinderListItem[];
@@ -48,11 +56,22 @@ export function ScanReview({
   onClosePicker: () => void;
   onSaveBinder: (binderId: string) => void;
   onCreateBinder: () => void;
+  wishlists: WishlistSummary[];
+  wishlistsLoading: boolean;
+  wishlistsError: string | null;
+  wishlistPickerOpen: boolean;
+  onOpenWishlistPicker: () => void;
+  onCloseWishlistPicker: () => void;
+  onSaveWishlist: (wishlistId: string) => void;
 }) {
   const pending = detections.filter((item) => !item.removed && !item.accepted);
   const accepted = detections.filter((item) => item.accepted && !item.removed && item.selected);
   const [focusKey, setFocusKey] = useState<string | null>(pending[0]?.key ?? null);
   const [binderId, setBinderId] = useState("");
+  const [chosenWishlistId, setWishlistId] = useState("");
+  // Con una sola lista da fiera la si propone già scelta.
+  const markets = wishlists.filter((list) => list.type === "MARKET");
+  const wishlistId = chosenWishlistId || (markets.length === 1 ? markets[0].id : "");
   const current = pending.find((item) => item.key === focusKey) ?? pending[0] ?? null;
   const reviewing = current !== null;
 
@@ -147,15 +166,18 @@ export function ScanReview({
             <h2 className="font-display text-lg font-semibold text-foreground">Dove metterle</h2>
             <p className="mt-1 text-sm text-foreground-muted">
               Un binder libero o di gioco Pokémon. Quelli di espansione compaiono se tutte le carte sono del loro set.
-              I binder artista restano fuori.
+              I binder artista restano fuori. Oppure una wishlist, ad esempio la lista per una fiera.
             </p>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button variant="ember" disabled={saving} onClick={onOpenPicker}>
               Aggiungi a un binder esistente
             </Button>
             <Button variant="secondary" disabled={saving} onClick={onCreateBinder}>
               Crea un nuovo binder
+            </Button>
+            <Button variant="secondary" disabled={saving} onClick={onOpenWishlistPicker}>
+              Aggiungi a una wishlist
             </Button>
           </div>
           {pickerOpen && (
@@ -183,6 +205,41 @@ export function ScanReview({
                   {saving ? "Inserisco…" : "Inserisci"}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={onClosePicker}>
+                  Annulla
+                </Button>
+              </div>
+            </div>
+          )}
+          {wishlistPickerOpen && (
+            <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-border bg-background p-3">
+              {wishlistsLoading && <p className="text-sm text-foreground-muted">Carico le wishlist…</p>}
+              {wishlistsError && <p className="text-sm text-danger-foreground">{wishlistsError}</p>}
+              {!wishlistsLoading && !wishlistsError && wishlists.length === 0 && (
+                <p className="text-sm text-foreground-muted">
+                  Non hai ancora wishlist: creane una dalla pagina Wishlist.
+                </p>
+              )}
+              {!wishlistsLoading && wishlists.length > 0 && (
+                <Select label="Wishlist" value={wishlistId} onChange={(event) => setWishlistId(event.target.value)}>
+                  <option value="">Seleziona una wishlist…</option>
+                  {wishlists.map((list) => (
+                    <option key={list.id} value={list.id}>
+                      {list.type === "MARKET" ? `${list.name} · fiera` : list.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {saveError && <p className="text-sm text-danger-foreground">{saveError}</p>}
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  variant="ember"
+                  size="sm"
+                  disabled={!wishlistId || saving}
+                  onClick={() => onSaveWishlist(wishlistId)}
+                >
+                  {saving ? "Aggiungo…" : "Aggiungi"}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={onCloseWishlistPicker}>
                   Annulla
                 </Button>
               </div>

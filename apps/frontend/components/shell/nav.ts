@@ -1,4 +1,5 @@
 import {
+  Award,
   BookOpen,
   Camera,
   Heart,
@@ -24,6 +25,7 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/dashboard", label: "Home", icon: Home },
       { href: "/catalogo", label: "Catalogo", icon: Layers },
+      { href: "/gradate", label: "Gradate", icon: Award },
     ],
   },
   {

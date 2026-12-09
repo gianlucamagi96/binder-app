@@ -1,4 +1,5 @@
 import type { FeaturedCard } from "@/lib/catalog";
+import type { GradingCompany } from "@/lib/graded";
 
 /** COLLECTION è il binder personale "Le mie carte" dei "Ce l'ho": non si crea a mano. */
 export type BinderType = "GAME" | "EXPANSION" | "FREE" | "ARTIST" | "COLLECTION";
@@ -25,6 +26,10 @@ export type BinderSlot = {
   condition: string | null;
   language: string | null;
   variant: string | null;
+  /** Carta gradata: società, voto e numero di certificato. */
+  gradingCompany?: GradingCompany | null;
+  grade?: string | null;
+  certNumber?: string | null;
   card: FeaturedCard | null;
 };
 
@@ -34,6 +39,9 @@ export type SlotInput = {
   condition?: string | null;
   language?: string | null;
   variant?: string | null;
+  gradingCompany?: GradingCompany | null;
+  grade?: string | null;
+  certNumber?: string | null;
 };
 
 export type BinderDetail = {

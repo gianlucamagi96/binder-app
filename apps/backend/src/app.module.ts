@@ -12,6 +12,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { BindersModule } from './binders/binders.module';
 import { WishlistModule } from './wishlist/wishlist.module';
+import { GradedModule } from './graded/graded.module';
 import { ChatModule } from './chat/chat.module';
 import { ScansModule } from './scans/scans.module';
 import { PricingModule } from './pricing/pricing.module';
@@ -29,6 +30,7 @@ import { CollectionModule } from './collection/collection.module';
     CatalogModule,
     BindersModule,
     WishlistModule,
+    GradedModule,
     ChatModule,
     ScansModule,
     PricingModule,

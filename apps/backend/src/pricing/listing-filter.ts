@@ -36,13 +36,18 @@ function numberPattern({ localId, officialCount }: CardIdentity): RegExp {
   return new RegExp(`(?<![a-z0-9])${escapeRegex(localId)}(?![a-z0-9])`, 'i');
 }
 
-export function matchesCard(title: string, card: CardIdentity): boolean {
-  if (EXCLUDED_TITLE.test(title)) return false;
+/** Stessa carta (numero ed edizione), senza guardare se è gradata o no. */
+export function matchesCardNumber(title: string, card: CardIdentity): boolean {
   if (REPRINT_TITLE.test(title) && !REPRINT_TITLE.test(card.setName)) return false;
   return numberPattern(card).test(title);
 }
 
-function median(sorted: number[]): number {
+export function matchesCard(title: string, card: CardIdentity): boolean {
+  if (EXCLUDED_TITLE.test(title)) return false;
+  return matchesCardNumber(title, card);
+}
+
+export function median(sorted: number[]): number {
   const middle = Math.floor(sorted.length / 2);
   const value =
     sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;

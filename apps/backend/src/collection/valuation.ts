@@ -1,3 +1,4 @@
+import type { GradingCompany } from '@prisma/client';
 import type { MarketCard } from '../pricing/market.service';
 
 export type OwnedSlot = {
@@ -6,7 +7,35 @@ export type OwnedSlot = {
   condition: string | null;
   language: string | null;
   variant: string | null;
+  gradingCompany?: GradingCompany | null;
+  grade?: string | null;
 };
+
+/** Prezzi delle gradate possedute, per "carta|società|voto" (vedi GradedService.priceMap). */
+export type GradedPrices = Map<string, number>;
+
+export const gradedKey = (slot: OwnedSlot) =>
+  slot.tcgdexCardId && slot.gradingCompany && slot.grade
+    ? `${slot.tcgdexCardId}|${slot.gradingCompany}|${slot.grade}`
+    : null;
+
+/**
+ * Prezzo di una copia: una gradata vale quanto le inserzioni dello stesso
+ * voto; se non ce ne sono resta il prezzo della carta non gradata.
+ */
+export function slotPrice(
+  slot: OwnedSlot,
+  card: MarketCard | undefined,
+  graded: GradedPrices = new Map(),
+): { price: number | null; graded: 'priced' | 'raw' | null } {
+  const key = gradedKey(slot);
+  if (key) {
+    const price = graded.get(key);
+    if (price !== undefined) return { price, graded: 'priced' };
+    return { price: unitPrice(card, slot.variant), graded: 'raw' };
+  }
+  return { price: unitPrice(card, slot.variant), graded: null };
+}
 
 export type BinderInput = {
   id: string;
@@ -72,7 +101,11 @@ export function unitPrice(card: MarketCard | undefined, variant: string | null):
 
 const cents = (value: number) => Math.round(value * 100) / 100;
 
-export function summarizeBinder(binder: BinderInput, cards: Map<string, MarketCard>) {
+export function summarizeBinder(
+  binder: BinderInput,
+  cards: Map<string, MarketCard>,
+  graded: GradedPrices = new Map(),
+) {
   const isChecklist = binder.type === 'EXPANSION' || binder.type === 'ARTIST';
   const filled = binder.slots.filter((s) => s.tcgdexCardId);
   const owned = filled.filter((s) => s.quantity >= 1);
@@ -83,8 +116,12 @@ export function summarizeBinder(binder: BinderInput, cards: Map<string, MarketCa
 
   let value = 0;
   let unpriced = 0;
+  let gradedCopies = 0;
+  let gradedAtRawPrice = 0;
   for (const slot of counted) {
-    const price = unitPrice(cards.get(slot.tcgdexCardId!), slot.variant);
+    const { price, graded: kind } = slotPrice(slot, cards.get(slot.tcgdexCardId!), graded);
+    if (kind) gradedCopies += slot.quantity;
+    if (kind === 'raw') gradedAtRawPrice += slot.quantity;
     if (price === null) unpriced += slot.quantity;
     else value += price * slot.quantity;
   }
@@ -104,6 +141,7 @@ export function summarizeBinder(binder: BinderInput, cards: Map<string, MarketCa
     copies: counted.reduce((total, s) => total + s.quantity, 0),
     value: cents(value),
     unpriced,
+    ...(gradedCopies ? { graded: gradedCopies, gradedAtRawPrice } : {}),
     ...(binder.alsoElsewhere ? { alsoElsewhere: binder.alsoElsewhere } : {}),
     checklist: isChecklist
       ? {
@@ -119,12 +157,19 @@ export function summarizeBinder(binder: BinderInput, cards: Map<string, MarketCa
 
 // Doppioni: stessa carta, variante, lingua e condizione in più di una copia,
 // sommando tutti i binder.
-export function findDuplicates(binders: BinderInput[], cards: Map<string, MarketCard>) {
+export function findDuplicates(
+  binders: BinderInput[],
+  cards: Map<string, MarketCard>,
+  graded: GradedPrices = new Map(),
+) {
   const groups = new Map<string, { slot: OwnedSlot; quantity: number; binders: Set<string> }>();
   for (const binder of binders) {
     for (const slot of binder.countedSlots ?? binder.slots) {
       if (!slot.tcgdexCardId || slot.quantity < 1) continue;
-      const key = [slot.tcgdexCardId, slot.variant, slot.language, slot.condition].join('|');
+      // Gradate di voto diverso (o una gradata e una sciolta) non sono doppioni.
+      const key = [
+        slot.tcgdexCardId, slot.variant, slot.language, slot.condition, slot.gradingCompany, slot.grade,
+      ].join('|');
       const group = groups.get(key) ?? { slot, quantity: 0, binders: new Set<string>() };
       group.quantity += slot.quantity;
       group.binders.add(binder.name);
@@ -136,7 +181,7 @@ export function findDuplicates(binders: BinderInput[], cards: Map<string, Market
     .filter((group) => group.quantity > 1)
     .map(({ slot, quantity, binders: names }) => {
       const card = cards.get(slot.tcgdexCardId!);
-      const price = unitPrice(card, slot.variant);
+      const { price } = slotPrice(slot, card, graded);
       const extra = quantity - 1;
       return {
         cardId: slot.tcgdexCardId!,

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { BookMarked, Plus } from "lucide-react";
 import type { BinderListItem } from "@/lib/binders";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useBinderViewPreference } from "@/hooks/useBinderViewPreference";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOpenBinder } from "@/hooks/useOpenBinder";
 
 const BinderLibrary = dynamic(
@@ -47,7 +49,18 @@ export default function BindersPage() {
     load();
   }, [load]);
 
-  const { binder: openBinder, open, close } = useOpenBinder(load);
+  const { binder: openBinder, open: openOverlay, close } = useOpenBinder(load);
+  const router = useRouter();
+  // Sul telefono il binder si apre a tutta pagina: l'overlay coprirebbe la
+  // barra in basso e lascerebbe il pager delle pagine sospeso a metà.
+  const roomy = useMediaQuery("(min-width: 768px)");
+  const open = useCallback(
+    (binder: BinderListItem) => {
+      if (roomy) openOverlay(binder);
+      else router.push(`/binders/${binder.id}`);
+    },
+    [roomy, openOverlay, router],
+  );
 
   return (
     <PageContainer className="gap-8">

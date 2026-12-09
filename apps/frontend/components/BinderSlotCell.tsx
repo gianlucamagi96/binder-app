@@ -5,6 +5,7 @@ import { Check, Heart, Plus } from "lucide-react";
 import type { BinderSlot, SlotOwnership } from "@/lib/binders";
 import { slotState } from "@/lib/binders";
 import { displayName } from "@/lib/catalog";
+import { gradedBadge } from "@/lib/graded";
 import type { SlotInsertAnimation } from "@/lib/slot-insert";
 import { cn } from "@/lib/cn";
 import { CardImage } from "@/components/cards/CardImage";
@@ -42,6 +43,8 @@ export function BinderSlotCell({
   // Durante l'inserimento la tasca resta vuota e la carta scende dall'alto.
   const showCardFace = !isInserting && state !== "empty" && slot.card;
   const name = slot.card ? displayName(slot.card) : "carta";
+  const graded =
+    slot.card && slot.gradingCompany && slot.grade ? gradedBadge(slot.gradingCompany, slot.grade) : null;
   const markMode = Boolean(ownership?.markMode);
   const ownedPending = Boolean(ownership?.pendingSlotIds.has(slot.id));
   const showOwnedToggle = Boolean(ownership) && state !== "empty" && !isInserting;
@@ -54,7 +57,7 @@ export function BinderSlotCell({
           : `${name} — ce l'hai: tocca per segnarla mancante`
         : state === "missing"
           ? `${name} — mancante`
-          : `${name}${slot.quantity > 1 ? ` — ${slot.quantity} copie` : ""}`;
+          : `${name}${graded ? ` — ${graded}` : ""}${slot.quantity > 1 ? ` — ${slot.quantity} copie` : ""}`;
 
   return (
     <div
@@ -188,6 +191,15 @@ export function BinderSlotCell({
             <Plus className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
           )}
         </button>
+      )}
+
+      {graded && !isInserting && (
+        <span
+          className="pointer-events-none absolute bottom-1.5 left-1.5 z-10 max-w-[calc(100%-2.5rem)] truncate rounded-full border border-ember/40 bg-black/80 px-1.5 py-px text-[10px] font-semibold tabular-nums text-ember shadow-sm backdrop-blur"
+          aria-hidden
+        >
+          {graded}
+        </span>
       )}
 
       {state === "owned" && slot.quantity > 1 && !isInserting && (

@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Pencil, Trash2, X } from "lucide-react";
-import type { WishlistDetail } from "@/lib/wishlist";
+import { Camera, Pencil, Search, Trash2, X } from "lucide-react";
+import type { WishlistDetail, WishlistItem } from "@/lib/wishlist";
 import {
   deleteWishlist,
   fetchWishlist,
@@ -16,6 +16,8 @@ import { DensityToggle } from "@/components/cards/DensityToggle";
 import { useGridDensity } from "@/hooks/usePersistentChoice";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { CardDetailModal } from "@/components/CardDetailModal";
+import { MarketWishlistView } from "@/components/wishlist/MarketWishlistView";
+import { Badge } from "@/components/ui/Badge";
 import { PageContainer } from "@/components/PageContainer";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -52,6 +54,18 @@ export default function WishlistDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const updateItems = useCallback(
+    (update: (items: WishlistItem[]) => WishlistItem[]) =>
+      setState((prev) =>
+        prev.status === "ready"
+          ? { status: "ready", wishlist: { ...prev.wishlist, items: update(prev.wishlist.items) } }
+          : prev,
+      ),
+    [],
+  );
+
+  const market = state.status === "ready" && state.wishlist.type === "MARKET";
 
   async function handleRemove(itemId: string) {
     setRemovingId(itemId);
@@ -167,7 +181,8 @@ export default function WishlistDetailPage() {
           )}
 
           {state.status === "ready" && (
-            <p className="text-sm text-foreground-muted">
+            <p className="flex flex-wrap items-center gap-2 text-sm text-foreground-muted">
+              {market && <Badge tone="ember">Mercato / fiera</Badge>}
               {state.wishlist.items.length} cart
               {state.wishlist.items.length === 1 ? "a" : "e"}
             </p>
@@ -175,8 +190,20 @@ export default function WishlistDetailPage() {
         </div>
 
         {state.status === "ready" && (
-          <div className="flex items-center gap-2">
-            {state.wishlist.items.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {market && (
+              <>
+                <Button href="/catalogo" variant="secondary" size="sm">
+                  <Search className="h-4 w-4" aria-hidden />
+                  Cerca carte
+                </Button>
+                <Button href="/scan" variant="secondary" size="sm">
+                  <Camera className="h-4 w-4" aria-hidden />
+                  Scansiona
+                </Button>
+              </>
+            )}
+            {!market && state.wishlist.items.length > 0 && (
               <DensityToggle value={density} onChange={setDensity} />
             )}
             <Button variant="destructive" size="sm" onClick={handleDelete} disabled={busy}>
@@ -205,8 +232,12 @@ export default function WishlistDetailPage() {
 
       {state.status === "ready" && state.wishlist.items.length === 0 && (
         <EmptyState
-          title="Questa wishlist è vuota"
-          description="Aggiungi carte dal catalogo, dalla ricerca globale o dalle mancanti di un binder."
+          title={market ? "La lista per la fiera è vuota" : "Questa wishlist è vuota"}
+          description={
+            market
+              ? "Aggiungi le carte che vuoi cercare dal catalogo (scegli questa lista nel dettaglio della carta) o dallo scanner: qui vedrai il loro valore di mercato e potrai segnare quanto le paghi."
+              : "Aggiungi carte dal catalogo, dalla ricerca globale o dalle mancanti di un binder."
+          }
           action={
             <Button href="/catalogo" variant="ember">
               Vai al catalogo
@@ -215,7 +246,15 @@ export default function WishlistDetailPage() {
         />
       )}
 
-      {state.status === "ready" && state.wishlist.items.length > 0 && (
+      {market && state.status === "ready" && state.wishlist.items.length > 0 && (
+        <MarketWishlistView
+          wishlist={state.wishlist}
+          onItemsChange={updateItems}
+          onOpenCard={setSelectedCard}
+        />
+      )}
+
+      {!market && state.status === "ready" && state.wishlist.items.length > 0 && (
         <CardGrid density={density}>
           {state.wishlist.items.map((item) => {
             const removeLabel = `Rimuovi ${item.card?.name ?? item.tcgdexCardId} dalla wishlist`;

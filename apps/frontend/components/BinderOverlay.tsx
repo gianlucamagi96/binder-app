@@ -2,20 +2,11 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import type { FeaturedCard } from "@/lib/catalog";
-import type { BinderListItem, BinderSlot, SlotInput } from "@/lib/binders";
-import { useBinderPage } from "@/hooks/useBinderPage";
-import { BINDER_SPREAD_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
-import { useBinderLayout } from "@/hooks/usePersistentChoice";
-import { useSlotInsertOrchestrator } from "@/hooks/useSlotInsertOrchestrator";
-import { BinderPageNavigator } from "@/components/BinderPageNavigator";
-import { CardDetailModal } from "@/components/CardDetailModal";
-import { SlotEditorModal } from "@/components/SlotEditorModal";
-import { CardSkeleton } from "@/components/Card";
-import { Button } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/EmptyState";
+import type { BinderListItem } from "@/lib/binders";
+import { BinderWorkspace } from "@/components/binder/BinderWorkspace";
 import { DialogClose } from "@/components/ui/Dialog";
 
+/** Il binder aperto dall'elenco: la stessa vista della pagina, sopra la libreria. */
 export function BinderOverlay({
   binder,
   onClose,
@@ -23,50 +14,22 @@ export function BinderOverlay({
   binder: BinderListItem;
   onClose: () => void;
 }) {
-  const wide = useMediaQuery(BINDER_SPREAD_QUERY);
-  const [layout, setLayout] = useBinderLayout();
-  const spread = wide && layout === "spread";
-  const {
-    state,
-    navigating,
-    goTo,
-    goNext,
-    goPrev,
-    addPage,
-    saveSlot,
-    patchSlotLocal,
-    revealSlotPage,
-    reload,
-  } = useBinderPage(binder.id, { spread });
-  const { insertAnimation, commitSlotChange, handleInsertComplete } =
-    useSlotInsertOrchestrator({ patchSlotLocal, revealSlotPage });
-
-  const [editingSlot, setEditingSlot] = useState<BinderSlot | null>(null);
-  const [detailCard, setDetailCard] = useState<FeaturedCard | null>(null);
+  // Editor aperto o carta in volo: Esc e clic fuori non chiudono il binder.
+  const [busy, setBusy] = useState(false);
   const [isMorphing, setIsMorphing] = useState(true);
   const backdropRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !editingSlot && !detailCard && !insertAnimation) onClose();
+      if (event.key === "Escape" && !busy) onClose();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, editingSlot, detailCard, insertAnimation]);
+  }, [onClose, busy]);
 
   function handleBackdropClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (event.target === backdropRef.current && !insertAnimation) {
-      onClose();
-    }
-  }
-
-  async function handleSaveSlot(input: SlotInput) {
-    if (!editingSlot) return;
-    const previous = editingSlot;
-    const updated = await saveSlot(editingSlot.id, input);
-    setEditingSlot(null);
-    await commitSlotChange(previous, updated);
+    if (event.target === backdropRef.current && !busy) onClose();
   }
 
   return (
@@ -87,84 +50,25 @@ export function BinderOverlay({
         transition={reduceMotion ? { duration: 0 } : undefined}
         onLayoutAnimationStart={() => setIsMorphing(true)}
         onLayoutAnimationComplete={() => setIsMorphing(false)}
-        style={{ "--binder-chrome": "13.5rem" } as CSSProperties}
-        className={`flex max-h-[92dvh] w-full flex-1 flex-col gap-5 overflow-y-auto rounded-t-[var(--radius-xl)] border border-border bg-surface p-5 shadow-lg sm:max-h-none sm:rounded-none sm:border-0 sm:p-6 lg:p-8 ${
+        style={{ "--binder-chrome": "22rem" } as CSSProperties}
+        className={`flex max-h-[92dvh] w-full flex-1 flex-col gap-6 overflow-y-auto rounded-t-[var(--radius-xl)] border border-border bg-surface p-5 shadow-lg sm:max-h-none sm:rounded-none sm:border-0 sm:p-6 lg:px-10 lg:py-8 ${
           isMorphing && !reduceMotion ? "will-change-transform" : ""
         }`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="eyebrow">Binder</p>
-            <h2 className="truncate font-display text-xl font-semibold tracking-tight text-foreground">
-              {binder.name}
-            </h2>
-          </div>
-          <DialogClose onClose={onClose} />
+        <div className="mx-auto flex w-full max-w-[var(--content-max)] flex-col gap-6">
+          <BinderWorkspace
+            binderId={binder.id}
+            onDeleted={onClose}
+            onBusyChange={setBusy}
+            lead={() => (
+              <div className="-mb-2 flex items-center justify-between gap-3">
+                <p className="eyebrow">Binder</p>
+                <DialogClose onClose={onClose} />
+              </div>
+            )}
+          />
         </div>
-
-        {state.status === "loading" && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-            {Array.from({ length: 9 }).map((_, i) => (
-              <CardSkeleton key={i} />
-            ))}
-          </div>
-        )}
-
-        {state.status === "error" && (
-          <EmptyState
-            tone="error"
-            title="Impossibile caricare il binder"
-            action={
-              <Button variant="secondary" onClick={reload}>
-                Riprova
-              </Button>
-            }
-          />
-        )}
-
-        {state.status === "ready" && (
-          <BinderPageNavigator
-            binder={state.binder}
-            facing={state.facing}
-            spread={spread}
-            canSpread={wide}
-            layout={layout}
-            onLayoutChange={setLayout}
-            navigating={navigating}
-            onNext={goNext}
-            onPrev={goPrev}
-            onGoTo={(page) => void goTo(page)}
-            onAddPage={addPage}
-            onSlotClick={
-              insertAnimation
-                ? () => undefined
-                : (slot) => {
-                    if (slot.card) {
-                      setEditingSlot(null);
-                      setDetailCard(slot.card);
-                    } else {
-                      setDetailCard(null);
-                      setEditingSlot(slot);
-                    }
-                  }
-            }
-            insertAnimation={insertAnimation}
-            onInsertComplete={handleInsertComplete}
-          />
-        )}
       </motion.div>
-
-      {detailCard && (
-        <CardDetailModal card={detailCard} onClose={() => setDetailCard(null)} />
-      )}
-
-      {editingSlot && (
-        <SlotEditorModal
-          slot={editingSlot}
-          onClose={() => setEditingSlot(null)}
-          onSave={handleSaveSlot}
-        />
-      )}
     </motion.div>
   );
 }

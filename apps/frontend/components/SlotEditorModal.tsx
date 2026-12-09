@@ -14,6 +14,7 @@ import {
 } from "@/lib/catalog";
 import { useCatalogLanguage } from "@/hooks/usePersistentChoice";
 import { CardAttributeFields } from "@/components/CardAttributeFields";
+import { GradingFields, gradingProblem, type GradingValue } from "@/components/graded/GradingFields";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -40,6 +41,11 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
     condition: slot.condition ?? "",
     language: slot.language ?? "",
     variant: slot.variant ?? "",
+  });
+  const [grading, setGrading] = useState<GradingValue>({
+    company: slot.gradingCompany ?? "",
+    grade: slot.grade ?? "",
+    cert: slot.certNumber ?? "",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +89,11 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
 
   async function handleSave() {
     if (!selected) return;
+    const problem = gradingProblem(grading);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -92,6 +103,9 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
         condition: attributes.condition || null,
         language: attributes.language || null,
         variant: attributes.variant || null,
+        gradingCompany: grading.company || null,
+        grade: grading.company ? grading.grade : null,
+        certNumber: grading.company ? grading.cert.trim() || null : null,
       });
       onClose();
     } catch (err) {
@@ -252,6 +266,9 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
               className="font-mono"
             />
             <CardAttributeFields value={attributes} onChange={setAttributes} />
+            <div className="col-span-2">
+              <GradingFields value={grading} onChange={setGrading} />
+            </div>
           </div>
         )}
 

@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Heart, Plus } from "lucide-react";
-import type { WishlistSummary } from "@/lib/wishlist";
+import { Heart, Plus, Store } from "lucide-react";
+import type { WishlistSummary, WishlistType } from "@/lib/wishlist";
 import { createWishlist, fetchWishlists } from "@/lib/wishlist";
 import { PageContainer, PageHeader } from "@/components/PageContainer";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
+import { Badge } from "@/components/ui/Badge";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
 
@@ -22,6 +24,7 @@ export default function WishlistsPage() {
   const [creating, setCreating] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
+  const [type, setType] = useState<WishlistType>("STANDARD");
   const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -45,8 +48,9 @@ export default function WishlistsPage() {
     setCreating(true);
     setFormError(null);
     try {
-      const created = await createWishlist(trimmed);
+      const created = await createWishlist(trimmed, type);
       setName("");
+      setType("STANDARD");
       setShowForm(false);
       setState((prev) =>
         prev.status === "ready"
@@ -77,9 +81,25 @@ export default function WishlistsPage() {
       {showForm && (
         <Panel className="flex flex-col gap-3 p-4 sm:max-w-md">
           <form onSubmit={handleCreate} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <SegmentedControl
+                label="Tipo di wishlist"
+                value={type}
+                onChange={setType}
+                options={[
+                  { value: "STANDARD", label: "Wishlist" },
+                  { value: "MARKET", label: "Mercato / fiera" },
+                ]}
+              />
+              <p className="text-xs text-foreground-muted">
+                {type === "MARKET"
+                  ? "Per comprare: valore di mercato della lista, priorità ordinabili e prezzo pagato per ogni carta presa."
+                  : "Le carte che desideri, da tenere d'occhio."}
+              </p>
+            </div>
             <Input
               label="Nome"
-              placeholder="Es. Want list SV, Chase cards…"
+              placeholder={type === "MARKET" ? "Es. Lucca Comics, Fiera di Novegro…" : "Es. Want list SV, Chase cards…"}
               value={name}
               onChange={(event) => setName(event.target.value)}
               autoFocus
@@ -174,12 +194,20 @@ export default function WishlistsPage() {
                     ),
                   )}
                 </div>
-                <div className="flex min-w-0 flex-col gap-0.5 px-1 pb-1">
+                <div className="flex min-w-0 flex-col gap-1 px-1 pb-1">
+                  {wishlist.type === "MARKET" && (
+                    <Badge tone="ember" className="self-start">
+                      <Store className="h-3 w-3" aria-hidden />
+                      Mercato / fiera
+                    </Badge>
+                  )}
                   <p className="truncate text-sm font-semibold text-foreground">
                     {wishlist.name}
                   </p>
                   <p className="font-mono text-xs text-foreground-muted">
-                    {wishlist.itemCount} cart{wishlist.itemCount === 1 ? "a" : "e"}
+                    {wishlist.type === "MARKET" && wishlist.itemCount > 0
+                      ? `${wishlist.purchasedCount}/${wishlist.itemCount} prese`
+                      : `${wishlist.itemCount} cart${wishlist.itemCount === 1 ? "a" : "e"}`}
                   </p>
                 </div>
               </Panel>

@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Award,
   BookOpen,
+  ChevronRight,
   Coins,
   Copy,
   Download,
@@ -318,6 +320,26 @@ export default function CollectionPage() {
               icon={<Target />}
             />
           </div>
+
+          {/* Anche l'accesso alla sezione gradate da smartphone. */}
+          <Link
+            href="/gradate"
+            className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-border bg-surface px-4 py-3 transition-colors hover:bg-surface-hover"
+          >
+            <Award className="h-5 w-5 shrink-0 text-accent-text" aria-hidden />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-sm font-semibold text-foreground">Carte gradate</span>
+              <span className="text-xs text-foreground-muted">
+                {ready.summary.graded
+                  ? `${ready.summary.graded} ${ready.summary.graded === 1 ? "copia gradata" : "copie gradate"} nei binder` +
+                    (ready.summary.gradedAtRawPrice
+                      ? ` · ${ready.summary.gradedAtRawPrice} valutate al prezzo della carta non gradata (nessuna inserzione per quel voto)`
+                      : " · valutate con i prezzi richiesti su eBay")
+                  : "Prezzi per voto, population e verifica dei certificati PSA, BGS, CGC, CCC e GRAAD"}
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" aria-hidden />
+          </Link>
 
           <section className="flex flex-col gap-4" aria-labelledby="binders-title">
             <SectionHeader

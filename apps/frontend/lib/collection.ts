@@ -7,6 +7,9 @@ export type BinderValue = {
   unpriced: number;
   /** Copie possedute qui ma contate in un altro binder (ogni carta conta una volta). */
   alsoElsewhere?: number;
+  /** Copie gradate, e quante valutate al prezzo della carta non gradata (nessuna inserzione del voto). */
+  graded?: number;
+  gradedAtRawPrice?: number;
   checklist: {
     owned: number;
     total: number;
@@ -20,6 +23,8 @@ export type CollectionSummary = {
   value: number;
   copies: number;
   unpriced: number;
+  graded?: number;
+  gradedAtRawPrice?: number;
   binders: BinderValue[];
 };
 

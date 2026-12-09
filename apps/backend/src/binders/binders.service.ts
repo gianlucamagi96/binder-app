@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { GradingCompany } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { gradingFields } from '../graded/grading';
 import { TcgdexService } from '../catalog/tcgdex.service';
 import { EXCLUDED_CARD_MESSAGE } from '../catalog/excluded-cards';
 import { OwnedCardsService } from '../collection/owned-cards.service';
@@ -285,6 +287,9 @@ export class BindersService {
         condition: slot.condition,
         language: slot.language,
         variant: slot.variant,
+        gradingCompany: slot.gradingCompany,
+        grade: slot.grade,
+        certNumber: slot.certNumber,
         card: slot.tcgdexCardId
           ? await this.tcgdexService.getCardDetail(slot.tcgdexCardId)
           : null,
@@ -361,6 +366,9 @@ export class BindersService {
       condition?: string | null;
       language?: string | null;
       variant?: string | null;
+      gradingCompany?: GradingCompany | null;
+      grade?: string | null;
+      certNumber?: string | null;
     } = {};
 
     if (dto.tcgdexCardId && (await this.tcgdexService.isExcludedCard(dto.tcgdexCardId))) {
@@ -375,6 +383,9 @@ export class BindersService {
         data.condition = null;
         data.language = null;
         data.variant = null;
+        data.gradingCompany = null;
+        data.grade = null;
+        data.certNumber = null;
       }
     }
     if (dto.quantity !== undefined) {
@@ -388,6 +399,9 @@ export class BindersService {
     }
     if (dto.variant !== undefined) {
       data.variant = dto.variant;
+    }
+    if (dto.gradingCompany !== undefined || dto.grade !== undefined || dto.certNumber !== undefined) {
+      Object.assign(data, gradingFields(slot, dto));
     }
 
     // Lo stato posseduta/mancante è unico per carta (vedi OwnedCardsService):
@@ -426,6 +440,9 @@ export class BindersService {
       condition: updated.condition,
       language: updated.language,
       variant: updated.variant,
+      gradingCompany: updated.gradingCompany,
+      grade: updated.grade,
+      certNumber: updated.certNumber,
       card: updated.tcgdexCardId
         ? await this.tcgdexService.getCardDetail(updated.tcgdexCardId)
         : null,

@@ -30,7 +30,7 @@ const EBAY_DOMAINS: Record<string, string> = {
 
 type RawPrices = Record<string, unknown>;
 
-type TcgdexCard = {
+export type TcgdexCard = {
   name: string;
   /** Nome inglese già noto (carte giapponesi del supplemento). */
   nameEn?: string;
@@ -94,16 +94,7 @@ export class PricingService {
     const cached = await this.redis.getJSON<CardPrices>(cacheKey);
     if (cached) return cached;
 
-    if (await this.tcgdex.isExcludedCard(cardId)) {
-      throw new NotFoundException('Carta non trovata');
-    }
-    const card = await this.fetchCard(cardId);
-    const identity: CardIdentity = {
-      name: editionLanguage ? await this.listingName(card) : card.name,
-      localId: card.localId,
-      officialCount: card.set.cardCount?.official ?? null,
-      setName: card.set.name,
-    };
+    const { card, identity } = await this.listingIdentity(cardId);
     const query = `${identity.name} ${collectorNumber(identity)}`;
     const listings = await this.ebay.searchActiveListings(searchQuery(query, filters));
     const active = listings ? summarizeListings(listings, identity, filters) : null;
@@ -125,6 +116,29 @@ export class PricingService {
       listings === null ? DEGRADED_TTL_SECONDS : CACHE_TTL_SECONDS,
     );
     return prices;
+  }
+
+  /**
+   * Come i venditori eBay scrivono la carta: nome (inglese per le edizioni
+   * asiatiche), numero ed espansione, più la lingua da richiedere nel titolo.
+   */
+  async listingIdentity(cardId: string): Promise<{
+    card: TcgdexCard;
+    identity: CardIdentity;
+    editionLanguage: (typeof CARD_LANGUAGE_OF_CATALOG)[keyof typeof CARD_LANGUAGE_OF_CATALOG];
+  }> {
+    if (await this.tcgdex.isExcludedCard(cardId)) {
+      throw new NotFoundException('Carta non trovata');
+    }
+    const editionLanguage = CARD_LANGUAGE_OF_CATALOG[parseCatalogId(cardId).lang];
+    const card = await this.fetchCard(cardId);
+    const identity: CardIdentity = {
+      name: editionLanguage ? await this.listingName(card) : card.name,
+      localId: card.localId,
+      officialCount: card.set.cardCount?.official ?? null,
+      setName: card.set.name,
+    };
+    return { card, identity, editionLanguage };
   }
 
   // I venditori elencano le carte giapponesi e cinesi con il nome inglese.
