@@ -27,7 +27,7 @@ Stato al 22 novembre 2026. Le voci "Da fare" sono proposte da validare, non impe
 - [x] Fotocamera a tutto schermo con mirino, torcia e zoom
 - [x] Scatto del solo riquadro nel mirino
 - [x] Revisione del match prima dell'inserimento nel binder
-- [x] Riconoscimento self-hosted: embedding DINOv2, indice FAISS, verifica ORB delle ristampe (sostituisce Groq)
+- [x] Riconoscimento self-hosted: embedding DINOv2, indice FAISS, verifica ORB delle ristampe (sostituisce Groq), unito in `main`
 
 ### Catalogo
 - [x] Esclusione di Pokémon TCG Pocket (carte solo digitali) da catalogo, binder e wishlist, con script di pulizia dei dati esistenti
@@ -39,7 +39,6 @@ Stato al 22 novembre 2026. Le voci "Da fare" sono proposte da validare, non impe
 ## In corso / Prossimi passi immediati
 
 - [ ] Eseguire `scripts/remove-pocket-cards.js` sul database reale e verificare che non restino carte Pocket
-- [ ] Unire il branch `riconoscimento-self-hosted` in `main` dopo verifica di lint, test e build
 - [ ] Normalizzare i fine riga (`.gitattributes`, `core.autocrlf`): ogni commit segnala avvisi LF/CRLF
 - [ ] Aggiornare il README: descrivere `recognizer`, avvio locale e variabili d'ambiente
 - [ ] Gradate: richiedere il token dell'API pubblica PSA (`PSA_API_TOKEN`) e verificarne i termini d'uso prima di attivarlo

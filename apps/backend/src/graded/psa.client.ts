@@ -83,7 +83,7 @@ export class PsaClient {
       if (res.status === 204 || res.status === 404) return { status: 'not_found' };
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as Raw;
-      if (/no data found/i.test(String(body.ServerMessage ?? ''))) return { status: 'not_found' };
+      if (/no data found/i.test(typeof body.ServerMessage === 'string' ? body.ServerMessage : '')) return { status: 'not_found' };
       const cert = toPsaCert(body);
       return cert ? { status: 'ok', cert, raw: body } : { status: 'not_found' };
     } catch (error) {
