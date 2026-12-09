@@ -11,3 +11,7 @@ data/
 eval/photos/
 eval/synthetic*/
 eval/reports/
+
+# Chiavi del bucket Railway (scripts/upload_index.py)
+.env.bucket
+.env

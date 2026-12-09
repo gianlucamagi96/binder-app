@@ -40,6 +40,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"
 
-# Prima l'indice (solo con INDEX_URL, vedi recognizer/fetch_index.py), poi il
-# servizio. "::" accetta IPv6 e IPv4: la rete privata di Railway usa IPv6.
-CMD ["sh", "-c", "python -m recognizer.fetch_index && exec uvicorn recognizer.app:app --host :: --port 8000"]
+# Prima l'indice (dal bucket o da INDEX_URL, vedi recognizer/fetch_index.py),
+# poi il servizio. 0.0.0.0 e non "::": con "::" asyncio accetta solo IPv6, mentre
+# l'healthcheck di Railway arriva in IPv4 (la rete privata è IPv4 e IPv6).
+CMD ["sh", "-c", "python -m recognizer.fetch_index && exec uvicorn recognizer.app:app --host 0.0.0.0 --port 8000"]
