@@ -21,6 +21,10 @@ service = [
   "uvicorn[standard]>=0.30",
   "python-multipart>=0.0.9",
 ]
+# Scarica l'indice dal bucket Railway (recognizer/fetch_index.py, scripts/upload_index.py).
+storage = [
+  "boto3>=1.35",
+]
 scripts = [
   "httpx>=0.27",
 ]

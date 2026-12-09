@@ -3,8 +3,10 @@ import Redis from 'ioredis';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
+  // family 0: IPv4 o IPv6, come serve sulla rete privata di Railway.
   private readonly client = new Redis(
     process.env.REDIS_URL ?? 'redis://localhost:6379',
+    { family: 0 },
   );
 
   async getJSON<T>(key: string): Promise<T | null> {
