@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+import { DURATION, EASE_OUT, SPRING } from "@/lib/motion";
 import type { BinderListItem } from "@/lib/binders";
 import { BinderWorkspace } from "@/components/binder/BinderWorkspace";
 import { DialogClose } from "@/components/ui/Dialog";
@@ -43,11 +44,12 @@ export function BinderOverlay({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: reduceMotion ? 0.05 : 0.2 }}
+      transition={{ duration: reduceMotion ? 0.05 : DURATION.normal, ease: EASE_OUT }}
     >
       <motion.div
         layoutId={`binder-card-${binder.id}`}
-        transition={reduceMotion ? { duration: 0 } : undefined}
+        // Molla, non durata fissa: arriva veloce e si posa senza rimbalzi.
+        transition={reduceMotion ? { duration: 0 } : SPRING.sheet}
         onLayoutAnimationStart={() => setIsMorphing(true)}
         onLayoutAnimationComplete={() => setIsMorphing(false)}
         style={{ "--binder-chrome": "22rem" } as CSSProperties}

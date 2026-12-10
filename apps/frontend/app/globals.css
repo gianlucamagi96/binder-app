@@ -69,10 +69,12 @@
   --assistant-w: 24rem;
   --topbar-h: 3.5rem;
 
-  /* Motion */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-fast: 120ms;
-  --duration-normal: 180ms;
+  /* Motion: un solo easing e tre durate brevi, per tutta l'app (vedi lib/motion.ts).
+     Si animano solo transform e opacity; i gesti usano molle in JS. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 150ms;
+  --duration-normal: 200ms;
+  --duration-slow: 250ms;
 }
 
 @theme inline {
@@ -116,10 +118,28 @@
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
+  /* Le utility transition-* e ease-out di Tailwind usano gli stessi token. */
+  --ease-out: var(--ease-out);
+  --default-transition-timing-function: var(--ease-out);
+  --default-transition-duration: var(--duration-fast);
 }
 
 html {
   color-scheme: dark;
+  /* Anche l'area di overscroll e il primo frame restano scuri: niente flash bianco. */
+  background-color: var(--color-background);
+}
+
+/* Niente attesa del doppio tocco (zoom) sui controlli: il tap risponde subito. */
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary,
+[role="button"] {
+  touch-action: manipulation;
 }
 
 body {
@@ -131,15 +151,24 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Un solo alone discreto in alto: niente gradienti diffusi sotto i contenuti. */
+/* Un solo alone discreto in alto: niente gradienti diffusi sotto i contenuti.
+   Su un livello fisso a parte invece di background-attachment: fixed, che
+   costringe il browser a ridipingere tutto lo sfondo a ogni frame di scroll. */
 .app-atmosphere {
   background-color: var(--color-background);
+  isolation: isolate;
+}
+.app-atmosphere::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background-image: radial-gradient(
     ellipse 70% 40% at 50% -20%,
     rgba(59, 130, 246, 0.1),
     transparent
   );
-  background-attachment: fixed;
 }
 
 /* Nel layer base: un componente può dare il suo stile di focus (anello, bordo)
@@ -223,6 +252,23 @@ body {
 }
 
 /*
+ * Liste lunghe di carte: il browser salta layout e paint delle carte fuori
+ * schermo e usa un'altezza stimata finché non arrivano in vista ("auto" la
+ * ricorda dopo il primo rendering). Il DOM resta completo: ricerca nella
+ * pagina, accessibilità e scroll alla carta evidenziata funzionano come prima.
+ * overflow-clip-margin lascia spazio a ombra e sollevamento dell'hover, che il
+ * contenimento altrimenti taglierebbe.
+ */
+.grid-cards[data-virtualized] > * {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 19rem;
+  overflow-clip-margin: 1.5rem;
+}
+.grid-cards[data-virtualized][data-density="compact"] > * {
+  contain-intrinsic-block-size: auto 15rem;
+}
+
+/*
  * Pagina del binder su desktop: la larghezza viene limitata in modo che
  * l'intera pagina (righe di tasche) stia nell'altezza dello schermo.
  * --binder-chrome è lo spazio verticale occupato da header, titolo e
@@ -265,24 +311,31 @@ body {
   scrollbar-color: var(--color-border-strong) transparent;
 }
 
+/* Il riflesso dello skeleton scorre con transform (compositor), non con
+   background-position, che ridipinge ogni riquadro a ogni frame. */
 @keyframes shimmer {
-  0% {
-    background-position: -200% 0;
+  from {
+    transform: translateX(-100%);
   }
-  100% {
-    background-position: 200% 0;
+  to {
+    transform: translateX(100%);
   }
 }
 
-.skeleton-shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--color-surface-hover) 0%,
-    #222a3b 50%,
-    var(--color-surface-hover) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+@layer components {
+  .skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--color-surface-hover);
+  }
+  .skeleton-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, #222a3b 50%, transparent);
+    transform: translateX(-100%);
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
 }
 
 @keyframes fade-in {
@@ -364,15 +417,15 @@ body {
   animation: celebrate 520ms var(--ease-out) both;
 }
 .animate-dialog-in {
-  animation: sheet-in 260ms var(--ease-out);
+  animation: sheet-in var(--duration-slow) var(--ease-out);
 }
 @media (min-width: 640px) {
   .animate-dialog-in {
-    animation: pop-in 220ms var(--ease-out);
+    animation: pop-in var(--duration-normal) var(--ease-out);
   }
 }
 .animate-drawer-in {
-  animation: drawer-in 240ms var(--ease-out);
+  animation: drawer-in var(--duration-slow) var(--ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -384,7 +437,8 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .skeleton-shimmer {
+  .skeleton-shimmer::after {
     animation: none;
+    opacity: 0;
   }
 }

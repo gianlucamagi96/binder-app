@@ -151,7 +151,7 @@ export function BinderSlotCell({
           {/* Riflesso della plastica, solo sulle tasche piene. */}
           {state !== "empty" && (
             <div
-              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.08] via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.08] via-transparent to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100"
               aria-hidden
             />
           )}
@@ -174,10 +174,10 @@ export function BinderSlotCell({
           }
           title={state === "owned" ? "Ce l'hai · segna come mancante" : "Ce l'ho"}
           className={cn(
-            "absolute left-1.5 top-1.5 z-20 inline-flex h-7 w-7 items-center justify-center rounded-full border shadow-sm backdrop-blur transition-[opacity,transform,background-color] duration-150 active:scale-95 disabled:cursor-wait",
+            "absolute left-1.5 top-1.5 z-20 inline-flex h-7 w-7 items-center justify-center rounded-full border shadow-sm transition-[opacity,transform,background-color] duration-150 active:scale-95 disabled:cursor-wait",
             state === "owned"
               ? "border-success/40 bg-success text-background hover:bg-success/85"
-              : "border-dashed border-white/40 bg-black/65 text-white/80 hover:border-solid hover:bg-black/85 hover:text-white",
+              : "border-dashed border-white/40 bg-black/75 text-white/80 hover:border-solid hover:bg-black/85 hover:text-white",
             // Fuori dalla modalità "Segna" compare al passaggio del mouse; sui
             // touch si usa la modalità "Segna".
             !markMode &&
@@ -195,7 +195,7 @@ export function BinderSlotCell({
 
       {graded && !isInserting && (
         <span
-          className="pointer-events-none absolute bottom-1.5 left-1.5 z-10 max-w-[calc(100%-2.5rem)] truncate rounded-full border border-ember/40 bg-black/80 px-1.5 py-px text-[10px] font-semibold tabular-nums text-ember shadow-sm backdrop-blur"
+          className="pointer-events-none absolute bottom-1.5 left-1.5 z-10 max-w-[calc(100%-2.5rem)] truncate rounded-full border border-ember/40 bg-black/85 px-1.5 py-px text-[10px] font-semibold tabular-nums text-ember shadow-sm"
           aria-hidden
         >
           {graded}
@@ -204,7 +204,7 @@ export function BinderSlotCell({
 
       {state === "owned" && slot.quantity > 1 && !isInserting && (
         <span
-          className="pointer-events-none absolute bottom-1.5 right-1.5 z-10 rounded-full border border-white/10 bg-black/75 px-1.5 py-px font-mono text-[10px] font-medium tabular-nums text-white shadow-sm backdrop-blur"
+          className="pointer-events-none absolute bottom-1.5 right-1.5 z-10 rounded-full border border-white/10 bg-black/80 px-1.5 py-px font-mono text-[10px] font-medium tabular-nums text-white shadow-sm"
           aria-hidden
         >
           ×{slot.quantity}
@@ -221,7 +221,7 @@ export function BinderSlotCell({
           disabled={wishlistPending}
           aria-label={`Aggiungi ${name} alla wishlist`}
           title={`Aggiungi ${name} alla wishlist`}
-          className="absolute right-1.5 top-1.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background/90 text-accent-text shadow-sm backdrop-blur transition-[opacity,transform,background-color] duration-150 hover:bg-accent-soft active:scale-95 disabled:opacity-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+          className="absolute right-1.5 top-1.5 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background/95 text-accent-text shadow-sm transition-[opacity,transform,background-color] duration-150 hover:bg-accent-soft active:scale-95 disabled:opacity-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
         >
           <Heart className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
         </button>

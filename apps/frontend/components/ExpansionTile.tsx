@@ -52,7 +52,7 @@ function ExpansionTileContent({
           <img
             src={expansion.logo}
             alt=""
-            className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
+            className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.04]"
             loading="lazy"
             decoding="async"
           />

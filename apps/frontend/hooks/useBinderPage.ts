@@ -2,9 +2,34 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BinderDetail, BinderSlot, SlotInput } from "@/lib/binders";
+import { cardImageSources } from "@/lib/card-display";
 import { AFTER_PAGE_FLIP_MS, delay } from "@/lib/slot-insert";
 
 type BinderPage = BinderDetail["page"];
+
+/** Quello che si vede: la pagina (o la coppia di pagine) a schermo. */
+export type BinderView = { binder: BinderDetail; facing: BinderPage | null };
+
+/** Stessa misura delle tasche in BinderSlotCell: il browser sceglie lo stesso file. */
+const SLOT_IMAGE_SIZES = "(min-width: 1280px) 10rem, (min-width: 768px) 12rem, 30vw";
+
+// Scarica (e decodifica) le immagini di una pagina prima che compaia: quando
+// lo sfoglio la porta in vista le carte sono già pronte, senza dissolvenze.
+const preloaded = new Set<string>();
+function preloadPageImages(page: BinderPage) {
+  for (const slot of page.slots) {
+    const sources = cardImageSources(slot.card?.image ?? null);
+    if (!sources || preloaded.has(sources.src)) continue;
+    preloaded.add(sources.src);
+    const img = new Image();
+    img.decoding = "async";
+    if (sources.srcSet) {
+      img.sizes = SLOT_IMAGE_SIZES;
+      img.srcset = sources.srcSet;
+    }
+    img.src = sources.src;
+  }
+}
 
 type State =
   | { status: "loading" }
@@ -37,16 +62,54 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
     spreadRef.current = spread;
   }, [spread]);
 
+  // Pagine già scaricate (e richieste in corso): sfogliare avanti e indietro
+  // non ripete le fetch, e le pagine vicine sono pronte prima del gesto.
+  const cacheRef = useRef(new Map<number, BinderDetail>());
+  const inflightRef = useRef(new Map<number, Promise<BinderDetail>>());
+
+  const clearCache = useCallback(() => {
+    cacheRef.current.clear();
+    inflightRef.current.clear();
+  }, []);
+
+  useEffect(() => clearCache, [binderId, clearCache]);
+
   const fetchPage = useCallback(
     async (pageNumber: number): Promise<BinderDetail> => {
-      const res = await fetch(`/api/binders/${binderId}?page=${pageNumber}`);
-      if (!res.ok) {
-        throw new Error("Impossibile caricare la pagina del binder");
-      }
-      return res.json();
+      const cached = cacheRef.current.get(pageNumber);
+      if (cached) return cached;
+      const pending = inflightRef.current.get(pageNumber);
+      if (pending) return pending;
+      const cache = cacheRef.current;
+      const inflight = inflightRef.current;
+      const request = fetch(`/api/binders/${binderId}?page=${pageNumber}`)
+        .then((res) => {
+          if (!res.ok) throw new Error("Impossibile caricare la pagina del binder");
+          return res.json() as Promise<BinderDetail>;
+        })
+        .then((binder) => {
+          // Una cache svuotata nel frattempo (pagina aggiunta, ricarica) non va ripopolata.
+          if (inflight.get(pageNumber) === request) cache.set(pageNumber, binder);
+          return binder;
+        })
+        .finally(() => {
+          if (inflight.get(pageNumber) === request) inflight.delete(pageNumber);
+        });
+      inflight.set(pageNumber, request);
+      return request;
     },
     [binderId],
   );
+
+  /** La vista che parte da `pageNumber`, se tutte le sue pagine sono già in cache. */
+  const peekView = useCallback((pageNumber: number): BinderView | null => {
+    const left = spreadRef.current ? spreadStart(pageNumber) : pageNumber;
+    const binder = cacheRef.current.get(left);
+    if (!binder) return null;
+    if (!spreadRef.current || left + 1 > binder.totalPages) return { binder, facing: null };
+    const right = cacheRef.current.get(left + 1);
+    return right ? { binder, facing: right.page } : null;
+  }, []);
 
   // Carica la pagina richiesta e, in doppia pagina, quella affiancata.
   // `knownTotal` evita di chiedere una pagina oltre l'ultima.
@@ -76,6 +139,7 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
   const load = useCallback(
     async (pageNumber: number) => {
       setState({ status: "loading" });
+      clearCache();
       try {
         const usedSpread = spreadRef.current;
         let view = await fetchView(pageNumber);
@@ -89,7 +153,7 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
         setState({ status: "error" });
       }
     },
-    [fetchView],
+    [fetchView, clearCache],
   );
 
   useEffect(() => {
@@ -146,25 +210,66 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
     [fetchView],
   );
 
-  const goNext = useCallback(() => {
-    const current = stateRef.current;
-    if (current.status === "ready") {
-      void goTo(current.binder.page.pageNumber + (spreadRef.current ? 2 : 1));
-    }
-  }, [goTo]);
+  /** Scarica (o prende dalla cache) la vista che parte da `pageNumber`. */
+  const loadView = useCallback(
+    (pageNumber: number) => {
+      const current = stateRef.current;
+      return fetchView(pageNumber, current.status === "ready" ? current.binder.totalPages : undefined);
+    },
+    [fetchView],
+  );
 
-  const goPrev = useCallback(() => {
-    const current = stateRef.current;
-    if (current.status === "ready") {
-      void goTo(current.binder.page.pageNumber - (spreadRef.current ? 2 : 1));
+  /** Lo sfoglio è arrivato su `view`: diventa la vista corrente, senza fetch. */
+  const showView = useCallback((view: BinderView) => {
+    setState({ status: "ready", ...view });
+  }, []);
+
+  // Appena una vista è a schermo prepara quelle accanto (dati e immagini):
+  // il dito che trascina la pagina trova subito la successiva sotto.
+  const readyPage = state.status === "ready" ? state.binder.page.pageNumber : null;
+  const readyTotal = state.status === "ready" ? state.binder.totalPages : null;
+  useEffect(() => {
+    if (readyPage === null || readyTotal === null) return;
+    const step = spread ? 2 : 1;
+    let cancelled = false;
+    // Dopo il primo paint, quando il thread principale è libero.
+    const hasIdle = typeof window.requestIdleCallback === "function";
+    const prefetch = () => {
+      for (const target of [readyPage + step, readyPage - step]) {
+        if (target < 1 || target > readyTotal) continue;
+        fetchView(target, readyTotal)
+          .then((view) => {
+            if (cancelled) return;
+            preloadPageImages(view.binder.page);
+            if (view.facing) preloadPageImages(view.facing);
+          })
+          .catch(() => undefined);
+      }
+    };
+    const handle = hasIdle
+      ? window.requestIdleCallback(prefetch, { timeout: 600 })
+      : window.setTimeout(prefetch, 120);
+    return () => {
+      cancelled = true;
+      if (hasIdle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+    };
+  }, [readyPage, readyTotal, spread, fetchView]);
+
+  // Applica una modifica alle pagine a schermo e a quelle in cache, così uno
+  // sfoglio verso una pagina già scaricata non mostra dati vecchi.
+  const patchCache = useCallback((patch: (page: BinderPage) => BinderPage) => {
+    for (const [pageNumber, binder] of cacheRef.current) {
+      cacheRef.current.set(pageNumber, { ...binder, page: patch(binder.page) });
     }
-  }, [goTo]);
+  }, []);
 
   const patchSlotLocal = useCallback((updated: BinderSlot) => {
     const patch = (page: BinderPage): BinderPage => ({
       ...page,
       slots: page.slots.map((slot) => (slot.id === updated.id ? updated : slot)),
     });
+    patchCache(patch);
     setState((prev) => {
       if (prev.status !== "ready") return prev;
       return {
@@ -173,7 +278,7 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
         facing: prev.facing ? patch(prev.facing) : null,
       };
     });
-  }, []);
+  }, [patchCache]);
 
   // Posseduta/mancante vale per carta, non per tasca: il server aggiorna tutte
   // le tasche con quella carta, qui si allineano quelle a schermo.
@@ -187,6 +292,7 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
             : { ...slot, quantity: owned ? Math.max(slot.quantity, 1) : 0 },
         ),
       });
+      patchCache(patch);
       setState((prev) => {
         if (prev.status !== "ready") return prev;
         return {
@@ -196,7 +302,7 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
         };
       });
     },
-    [],
+    [patchCache],
   );
 
   // Salva e restituisce lo slot aggiornato senza ricaricare la pagina:
@@ -312,6 +418,9 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
         throw new Error("Impossibile aggiungere la pagina");
       }
       const binder: BinderDetail = await res.json();
+      // Il totale delle pagine è cambiato: le pagine in cache lo riportano vecchio.
+      clearCache();
+      cacheRef.current.set(binder.page.pageNumber, binder);
       const newPage = binder.page.pageNumber;
       if (spreadRef.current && spreadStart(newPage) !== newPage) {
         // La nuova pagina è a destra: serve anche quella di sinistra.
@@ -326,7 +435,7 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
       navigatingRef.current = false;
       setNavigating(false);
     }
-  }, [binderId, fetchPage]);
+  }, [binderId, fetchPage, clearCache]);
 
   const removeBinder = useCallback(async () => {
     await fetch(`/api/binders/${binderId}`, { method: "DELETE" });
@@ -341,8 +450,9 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
     state,
     navigating,
     goTo,
-    goNext,
-    goPrev,
+    peekView,
+    loadView,
+    showView,
     goToFirstEmptySlot,
     revealSlotPage,
     addPage,

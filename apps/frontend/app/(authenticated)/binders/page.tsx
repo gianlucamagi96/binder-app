@@ -62,6 +62,13 @@ export default function BindersPage() {
     [roomy, openOverlay, router],
   );
 
+  // Su smartphone il binder è una rotta a parte: la si prepara mentre l'elenco
+  // è a schermo, così il tocco apre la pagina senza attendere il codice.
+  useEffect(() => {
+    if (roomy || state.status !== "ready") return;
+    for (const binder of state.binders.slice(0, 12)) router.prefetch(`/binders/${binder.id}`);
+  }, [roomy, state, router]);
+
   return (
     <PageContainer className="gap-8">
       <PageHeader

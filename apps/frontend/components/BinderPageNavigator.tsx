@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { useDrag } from "@use-gesture/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, File, ListChecks, Plus } from "lucide-react";
 import type { BinderDetail, BinderSlot, SlotOwnership } from "@/lib/binders";
 import { slotState } from "@/lib/binders";
 import type { SlotInsertAnimation } from "@/lib/slot-insert";
 import type { BinderLayout } from "@/hooks/usePersistentChoice";
-import { BinderPageFlip } from "@/components/BinderPageFlip";
+import type { BinderView } from "@/hooks/useBinderPage";
+import { BinderPageFlip, type PageFlipHandle } from "@/components/BinderPageFlip";
 import type { SlotHighlight } from "@/components/BinderPageGrid";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -24,8 +24,11 @@ type Props = {
   layout?: BinderLayout;
   onLayoutChange?: (layout: BinderLayout) => void;
   navigating: boolean;
-  onNext: () => void;
-  onPrev: () => void;
+  /** Vista già in cache (pagine vicine precaricate), per lo sfoglio col dito. */
+  peekView: (pageNumber: number) => BinderView | null;
+  loadView: (pageNumber: number) => Promise<BinderView>;
+  /** Lo sfoglio si è posato su un'altra pagina. */
+  onCommitView: (view: BinderView) => void;
   onGoTo?: (pageNumber: number) => void;
   onAddPage: () => void;
   onSlotClick: (slot: BinderSlot) => void;
@@ -48,8 +51,9 @@ export function BinderPageNavigator({
   layout,
   onLayoutChange,
   navigating,
-  onNext,
-  onPrev,
+  peekView,
+  loadView,
+  onCommitView,
   onGoTo,
   onAddPage,
   onSlotClick,
@@ -62,6 +66,9 @@ export function BinderPageNavigator({
   onMarkModeChange,
 }: Props) {
   const [highlight, setHighlight] = useState<SlotHighlight>("all");
+  const flipRef = useRef<PageFlipHandle>(null);
+  const onNext = () => flipRef.current?.next();
+  const onPrev = () => flipRef.current?.prev();
 
   useEffect(() => {
     if (!keyboardEnabled) return;
@@ -72,21 +79,13 @@ export function BinderPageNavigator({
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       if (document.querySelector("[data-blocks-binder-keys]")) return;
-      if (event.key === "ArrowRight") onNext();
-      if (event.key === "ArrowLeft") onPrev();
+      if (event.key === "ArrowRight") flipRef.current?.next();
+      if (event.key === "ArrowLeft") flipRef.current?.prev();
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [keyboardEnabled, onNext, onPrev]);
-
-  const bindDrag = useDrag(
-    ({ swipe: [swipeX] }) => {
-      if (swipeX === 1) onPrev();
-      if (swipeX === -1) onNext();
-    },
-    { axis: "x", filterTaps: true, swipe: { distance: 50, velocity: 0.3 } },
-  );
+  }, [keyboardEnabled]);
 
   const current = binder.page.pageNumber;
   const lastVisible = facing?.pageNumber ?? current;
@@ -229,13 +228,14 @@ export function BinderPageNavigator({
         </p>
       )}
 
-      <div {...bindDrag()} className="touch-pan-y">
-        <BinderPageFlip
-          pageNumber={current}
-          cols={binder.cols}
-          slots={binder.page.slots}
-          facing={facing}
+      <BinderPageFlip
+          ref={flipRef}
+          view={{ binder, facing }}
           spread={spread}
+          locked={blocked}
+          peekView={peekView}
+          loadView={loadView}
+          onCommit={onCommitView}
           highlight={highlight}
           onSlotClick={onSlotClick}
           onAddToWishlist={onAddToWishlist}
@@ -244,7 +244,6 @@ export function BinderPageNavigator({
           onInsertComplete={onInsertComplete}
           ownership={ownership}
         />
-      </div>
 
       {binder.totalPages > step && (
         <p className="hidden text-center text-xs text-foreground-muted [@media(hover:hover)]:block">

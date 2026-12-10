@@ -67,23 +67,22 @@ export default function WishlistDetailPage() {
 
   const market = state.status === "ready" && state.wishlist.type === "MARKET";
 
+  // Ottimistica: la carta sparisce subito; se il server rifiuta torna al suo posto.
   async function handleRemove(itemId: string) {
+    if (state.status !== "ready") return;
+    const index = state.wishlist.items.findIndex((item) => item.id === itemId);
+    const removed = state.wishlist.items[index];
+    if (!removed) return;
     setRemovingId(itemId);
+    updateItems((items) => items.filter((item) => item.id !== itemId));
     try {
       await removeFromWishlist(params.id, itemId);
-      setState((prev) =>
-        prev.status === "ready"
-          ? {
-              status: "ready",
-              wishlist: {
-                ...prev.wishlist,
-                items: prev.wishlist.items.filter((item) => item.id !== itemId),
-              },
-            }
-          : prev,
-      );
     } catch {
-      // keep list
+      updateItems((items) =>
+        items.some((item) => item.id === itemId)
+          ? items
+          : [...items.slice(0, index), removed, ...items.slice(index)],
+      );
     } finally {
       setRemovingId(null);
     }
@@ -265,7 +264,7 @@ export default function WishlistDetailPage() {
                 disabled={removingId === item.id}
                 aria-label={removeLabel}
                 title={removeLabel}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background/90 text-foreground-muted shadow-sm backdrop-blur transition-[opacity,color,background-color] duration-150 hover:bg-danger-soft hover:text-danger-foreground disabled:opacity-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/item:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background/95 text-foreground-muted shadow-sm transition-[opacity,color,background-color] duration-150 hover:bg-danger-soft hover:text-danger-foreground disabled:opacity-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/item:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
               >
                 <X className="h-4 w-4" aria-hidden />
               </button>

@@ -22,12 +22,14 @@ export function ProgressBar({
       aria-valuenow={Math.round(clamped)}
       className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-hover", className)}
     >
+      {/* Barra piena spostata a sinistra: si anima con transform, non con width
+          (che ricalcola il layout a ogni frame). Il bordo destro resta arrotondato. */}
       <div
         className={cn(
-          "h-full rounded-full transition-[width] duration-500 ease-out",
+          "h-full w-full rounded-full transition-transform duration-[var(--duration-slow)] ease-out",
           tone === "success" ? "bg-success" : tone === "ember" ? "bg-ember" : "bg-accent-text",
         )}
-        style={{ width: `${clamped}%` }}
+        style={{ transform: `translateX(${clamped - 100}%)` }}
       />
     </div>
   );

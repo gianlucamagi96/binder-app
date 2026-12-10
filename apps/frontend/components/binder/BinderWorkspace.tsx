@@ -43,8 +43,9 @@ export function BinderWorkspace({
     state,
     navigating,
     goTo,
-    goNext,
-    goPrev,
+    peekView,
+    loadView,
+    showView,
     goToFirstEmptySlot,
     addPage,
     saveSlot,
@@ -329,8 +330,9 @@ export function BinderWorkspace({
           layout={layout}
           onLayoutChange={setLayout}
           navigating={navigating}
-          onNext={goNext}
-          onPrev={goPrev}
+          peekView={peekView}
+          loadView={loadView}
+          onCommitView={showView}
           onGoTo={(page) => void goTo(page)}
           onAddPage={addPage}
           onSlotClick={handleSlotClick}

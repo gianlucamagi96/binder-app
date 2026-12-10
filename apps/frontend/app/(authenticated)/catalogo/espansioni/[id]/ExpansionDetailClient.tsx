@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { CalendarDays, CheckCircle2, Hash, Languages, Layers, SearchX } from "lucide-react";
 import type { ExpansionDetail, FeaturedCard } from "@/lib/catalog";
@@ -72,6 +72,9 @@ export default function ExpansionDetailPage() {
 
   // Filtri e ordinamento lavorano solo sulle carte già caricate.
   const [query, setQuery] = useState("");
+  // Il campo risponde subito a ogni tasto; il filtro della griglia segue a
+  // priorità bassa e non blocca la digitazione.
+  const deferredQuery = useDeferredValue(query);
   const [rarities, setRarities] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [sort, setSort] = useState<Sort>("number");
@@ -123,7 +126,7 @@ export default function ExpansionDetailPage() {
   );
 
   const visibleCards = useMemo(() => {
-    const needle = query.trim().toLowerCase().replace(/^#/, "");
+    const needle = deferredQuery.trim().toLowerCase().replace(/^#/, "");
     const filtered = cards.filter((card) => {
       if (rarities.length > 0 && !rarities.includes(card.rarity)) return false;
       if (types.length > 0 && !card.types.some((type) => types.includes(type))) return false;
@@ -156,7 +159,7 @@ export default function ExpansionDetailPage() {
         // Ordine del set così come arriva dal catalogo.
         return filtered;
     }
-  }, [cards, query, rarities, types, sort, ownedReady, ownedFilter, owned.ids]);
+  }, [cards, deferredQuery, rarities, types, sort, ownedReady, ownedFilter, owned.ids]);
 
   const ownedCount = useMemo(
     () => cards.filter((card) => owned.ids.has(card.id)).length,

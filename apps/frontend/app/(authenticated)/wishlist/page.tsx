@@ -181,7 +181,7 @@ export default function WishlistsPage() {
                       alt=""
                       loading="lazy"
                       decoding="async"
-                      className="card-radius aspect-[5/7] w-full object-cover shadow-card transition-transform duration-300 group-hover:-translate-y-0.5"
+                      className="card-radius aspect-[5/7] w-full object-cover shadow-card transition-transform duration-200 group-hover:-translate-y-0.5"
                     />
                   ))}
                   {Array.from({ length: Math.max(0, 4 - wishlist.coverImages.length) }).map(

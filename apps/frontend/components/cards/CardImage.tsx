@@ -61,12 +61,13 @@ export function CardImage({
       sizes={sources.srcSet ? sizes : undefined}
       alt={name}
       loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
       decoding="async"
       draggable={false}
       onLoad={() => setStatus("loaded")}
       onError={() => setStatus("failed")}
       className={cn(
-        "h-full w-full object-contain transition-opacity duration-300",
+        "h-full w-full object-contain transition-opacity duration-200",
         status === "loaded" ? "opacity-100" : "opacity-0",
         className,
       )}

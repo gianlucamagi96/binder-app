@@ -36,10 +36,10 @@ export function OwnedToggle({ cardId, name }: { cardId: string; name: string }) 
         setCardOwned(cardId, !owned).catch(() => setFailed(true));
       }}
       className={cn(
-        "inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-sm backdrop-blur transition-[opacity,background-color,transform] duration-150 active:scale-95 disabled:cursor-wait",
+        "inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-sm transition-[opacity,background-color,transform] duration-150 active:scale-95 disabled:cursor-wait",
         owned
           ? "border-success/40 bg-success text-background hover:bg-success/85"
-          : "border-dashed border-white/35 bg-background/70 text-foreground-secondary hover:border-solid hover:bg-surface-hover hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/tile:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100",
+          : "border-dashed border-white/35 bg-background/85 text-foreground-secondary hover:border-solid hover:bg-surface-hover hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/tile:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100",
         failed && "border-danger/60 text-danger-foreground [@media(hover:hover)]:opacity-100",
         busy && "opacity-70",
       )}

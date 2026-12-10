@@ -295,7 +295,7 @@ export default function NewBinderPage() {
           <li key={item} className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span
               className={cn(
-                "h-1 rounded-full transition-colors duration-300",
+                "h-1 rounded-full transition-colors duration-200",
                 done || current ? "bg-accent-text" : "bg-surface-hover",
               )}
               aria-hidden

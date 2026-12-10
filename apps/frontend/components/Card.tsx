@@ -79,7 +79,7 @@ export function Card({
         <CardImage src={card.image} name={name} priority={priority} />
         {onClick && (
           <div
-            className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-transparent to-white/10 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-transparent to-white/10 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
             aria-hidden
           />
         )}

@@ -24,6 +24,7 @@ import {
   searchResultToFeaturedCard,
 } from "@/lib/catalog";
 import { addToWishlist, ensureDefaultWishlistId } from "@/lib/wishlist";
+import { DURATION, EASE_OUT } from "@/lib/motion";
 import { CardDetailModal } from "@/components/CardDetailModal";
 import { Badge } from "@/components/ui/Badge";
 
@@ -255,7 +256,7 @@ export function CommandSearch({ open, onOpenChange }: Props) {
               initial={reduceMotion ? { opacity: 1 } : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={reduceMotion ? { opacity: 1 } : { opacity: 0 }}
-              transition={{ duration: 0.15 }}
+              transition={{ duration: DURATION.fast, ease: EASE_OUT }}
             >
             <button
               type="button"
@@ -269,7 +270,7 @@ export function CommandSearch({ open, onOpenChange }: Props) {
               initial={reduceMotion ? false : { opacity: 0, y: -10, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? undefined : { opacity: 0, y: -6, scale: 0.98 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: DURATION.normal, ease: EASE_OUT }}
               className="relative z-10 w-full max-w-2xl"
             >
               <Command

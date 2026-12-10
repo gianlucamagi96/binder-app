@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Camera, Menu, MessageCircle, Search } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { API_URL, type TcgGame } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import { EASE_OUT_CSS, prefersReducedMotion } from "@/lib/motion";
 import { usePersistentChoice } from "@/hooks/usePersistentChoice";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CommandSearch } from "@/components/CommandSearch";
@@ -41,6 +42,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     lastPath.current = pathname;
   }, [pathname]);
   const parent = parentHref(pathname);
+
+  // Cambio di pagina: la nuova entra con una dissolvenza breve. Web Animations
+  // su <main> (sul compositor) invece di un template che rimonterebbe la
+  // pagina; parte prima del paint, quindi niente frame "pieno" prima della
+  // dissolvenza. Solo opacity: un transform su <main> diventerebbe il
+  // riferimento dei position: fixed interni (pager mobile, overlay).
+  const mainRef = useRef<HTMLElement>(null);
+  const animatedPath = useRef(pathname);
+  useLayoutEffect(() => {
+    if (animatedPath.current === pathname) return;
+    animatedPath.current = pathname;
+    const main = mainRef.current;
+    if (!main || prefersReducedMotion() || typeof main.animate !== "function") return;
+    main.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 180, easing: EASE_OUT_CSS },
+    );
+  }, [pathname]);
   function handleBack() {
     if (hasHistory.current) router.back();
     else if (parent) router.push(parent);
@@ -111,7 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Sidebar desktop */}
       <aside
-        className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w)] border-r border-border bg-background/95 transition-[width] duration-200 ease-out lg:block"
+        className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w)] border-r border-border bg-background/95 lg:block"
         aria-label="Barra laterale"
       >
         <SidebarNav
@@ -143,7 +162,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div
         className={cn(
-          "flex flex-1 flex-col transition-[padding] duration-200 ease-out lg:pl-[var(--sidebar-w)]",
+          // Niente transizione su padding/width: ogni frame rifarebbe il layout
+          // dell'intera pagina. Il cambio di larghezza è istantaneo.
+          "flex flex-1 flex-col lg:pl-[var(--sidebar-w)]",
           // L'assistente aperto occupa una colonna a destra: il contenuto si stringe.
           assistantOpen && "lg:pr-[var(--assistant-w)]",
         )}
@@ -221,6 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main
+          ref={mainRef}
           id="main"
           className="flex flex-1 flex-col pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0"
         >
