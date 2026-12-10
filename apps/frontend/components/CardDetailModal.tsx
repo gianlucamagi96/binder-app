@@ -166,7 +166,7 @@ export function CardDetailModal({ card, onClose }: Props) {
     : null;
 
   return (
-    <Dialog onClose={onClose} labelledBy={titleId} size="xl">
+    <Dialog onClose={onClose} labelledBy={titleId} size="xl" swipeToClose>
       <SheetHandle />
       <div className="grid gap-0 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         {/* Immagine */}

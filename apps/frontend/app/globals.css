@@ -130,16 +130,20 @@ html {
   background-color: var(--color-background);
 }
 
-/* Niente attesa del doppio tocco (zoom) sui controlli: il tap risponde subito. */
-a,
-button,
-input,
-select,
-textarea,
-label,
-summary,
-[role="button"] {
-  touch-action: manipulation;
+/* Niente attesa del doppio tocco (zoom) sui controlli: il tap risponde subito.
+   Nel layer base, così le utility touch-* (es. touch-none sulle maniglie di
+   trascinamento) prevalgono: fuori dai layer questa regola le annullerebbe. */
+@layer base {
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary,
+  [role="button"] {
+    touch-action: manipulation;
+  }
 }
 
 body {
