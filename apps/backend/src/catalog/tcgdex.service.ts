@@ -297,7 +297,7 @@ export class TcgdexService {
       return this.localizeExpansionDetail(this.supplementExpansionDetail(supplement, lang), lang);
     }
     if (!isTcgdexLanguage(lang)) throw new NotFoundException('Espansione non trovata');
-    const cacheKey = languageCacheKey(`catalog:expansion:detail:v5:${setId}`, lang);
+    const cacheKey = languageCacheKey(`catalog:expansion:detail:v6:${setId}`, lang);
     const cached = await this.redis.getJSON<ExpansionDetailDto>(cacheKey);
     if (cached) {
       return this.localizeExpansionDetail(this.withSupplementCards(cached, supplement, lang), lang);
@@ -461,7 +461,7 @@ export class TcgdexService {
       );
     }
     if (!isTcgdexLanguage(ref.lang)) return null;
-    const cacheKey = `catalog:card:v5:${appId}`;
+    const cacheKey = `catalog:card:v6:${appId}`;
     const cached = await this.redis.getJSON<FeaturedCardDto>(cacheKey);
     if (cached) {
       return localizeCard(cached, ref.lang);
@@ -688,7 +688,7 @@ export class TcgdexService {
       return this.searchLocalizedCards(normalized, limit, page, lang);
     }
     return this.runCardSearch(
-      `catalog:cards:search:v2:${normalized}:${page}:${limit}`,
+      `catalog:cards:search:v3:${normalized}:${page}:${limit}`,
       new Query().like('name', normalized).paginate(page, limit),
       page,
       limit,
@@ -705,7 +705,7 @@ export class TcgdexService {
     page: number,
     lang: TcgdexLanguage,
   ): Promise<PaginatedCardSearchDto> {
-    const cacheKey = `catalog:cards:search:${lang}:v5:${normalized}:${page}:${limit}`;
+    const cacheKey = `catalog:cards:search:${lang}:v6:${normalized}:${page}:${limit}`;
     if (isCjkQuery(normalized)) {
       return this.runCardSearch(
         cacheKey,

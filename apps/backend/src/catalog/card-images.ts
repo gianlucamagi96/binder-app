@@ -4,6 +4,7 @@ import {
   ZH_FROM_JA_LIMITLESS,
   ZH_FROM_JA_TCGDEX,
 } from './asian-fallback-images.data';
+import { CARDTRADER_IMAGES } from './cardtrader-images.data';
 import { parseCatalogId } from './catalog-language';
 import { FALLBACK_CARD_IMAGES } from './fallback-images.data';
 
@@ -15,7 +16,9 @@ export type CardImageSize = 'low' | 'high';
  * - inglesi: la stessa carta su pokemontcg.io o Limitless TCG;
  * - giapponesi: la scansione di Limitless TCG;
  * - cinesi: l'immagine della stessa carta giapponese (stessa illustrazione,
- *   testo in giapponese).
+ *   testo in giapponese);
+ * - in mancanza d'altro: l'immagine di CardTrader, scaricata e servita dal
+ *   frontend (/card-images/…).
  * `appId` è l'id dell'app ("ja:…", "zh-tw:…" per i cataloghi asiatici).
  */
 export function cardImageUrl(
@@ -26,12 +29,18 @@ export function cardImageUrl(
   // Le inglesi in tabella vincono anche su un'immagine TCGdex dichiarata: ci
   // sono solo se quell'immagine manca o non esiste (Mew RGB della 30th).
   const { lang, id } = parseCatalogId(appId);
-  if (lang === 'en' && FALLBACK_CARD_IMAGES[id]) return englishFallback(id, size);
+  if (lang === 'en' && FALLBACK_CARD_IMAGES[id])
+    return englishFallback(id, size);
   if (tcgdexBase) return `${tcgdexBase}/${size}.webp`;
   return fallbackCardImage(appId, size);
 }
 
-export function fallbackCardImage(appId: string, size: CardImageSize): string | null {
+export function fallbackCardImage(
+  appId: string,
+  size: CardImageSize,
+): string | null {
+  const downloaded = cardtraderImage(appId, size);
+  if (downloaded) return downloaded;
   const { lang, id } = parseCatalogId(appId);
   if (lang === 'en') return englishFallback(id, size);
 
@@ -40,13 +49,44 @@ export function fallbackCardImage(appId: string, size: CardImageSize): string | 
   const setId = id.slice(0, dash);
   const localId = id.slice(dash + 1);
   if (lang === 'ja') {
-    return listed(LIMITLESS_JA, setId, localId) ? limitlessUrl(setId, localId, size) : null;
+    return listed(LIMITLESS_JA, setId, localId)
+      ? limitlessUrl(setId, localId, size)
+      : null;
   }
   const serie = JA_SERIES[setId];
   if (serie && listed(ZH_FROM_JA_TCGDEX, setId, localId)) {
     return `https://assets.tcgdex.net/ja/${serie}/${setId}/${localId}/${size}.webp`;
   }
-  return listed(ZH_FROM_JA_LIMITLESS, setId, localId) ? limitlessUrl(setId, localId, size) : null;
+  return listed(ZH_FROM_JA_LIMITLESS, setId, localId)
+    ? limitlessUrl(setId, localId, size)
+    : null;
+}
+
+/**
+ * Immagine scaricata da CardTrader (scripts/generate-cardtrader-images.js) e
+ * servita dal frontend: "low" 245px, "high" 600px, come quelle di TCGdex.
+ */
+export function cardtraderImage(
+  appId: string,
+  size: CardImageSize,
+): string | null {
+  const { lang, id } = parseCatalogId(appId);
+  const dash = id.lastIndexOf('-');
+  if (dash <= 0) return null;
+  const setId = id.slice(0, dash);
+  const localId = id.slice(dash + 1);
+  return listed(CARDTRADER_IMAGES, `${lang}:${setId}`, localId)
+    ? downloadedImage(lang, setId, localId, size)
+    : null;
+}
+
+function downloadedImage(
+  lang: string,
+  setId: string,
+  localId: string,
+  size: CardImageSize,
+): string {
+  return `/card-images/${lang}/${encodeURIComponent(setId)}/${encodeURIComponent(localId)}/${size}.webp`;
 }
 
 function englishFallback(id: string, size: CardImageSize): string | null {
@@ -55,16 +95,25 @@ function englishFallback(id: string, size: CardImageSize): string | null {
   if (size === 'low') return small;
   // pokemontcg.io: "<n>.png" / "<n>_hires.png"; scrydex: ".../small" / ".../large";
   // Limitless: "_SM.png" / "_LG.png".
-  if (small.endsWith('/small')) return `${small.slice(0, -'/small'.length)}/large`;
-  if (small.endsWith('_SM.png')) return `${small.slice(0, -'_SM.png'.length)}_LG.png`;
+  if (small.endsWith('/small'))
+    return `${small.slice(0, -'/small'.length)}/large`;
+  if (small.endsWith('_SM.png'))
+    return `${small.slice(0, -'_SM.png'.length)}_LG.png`;
   return small.replace(/\.png$/, '_hires.png');
 }
 
 // Codici Limitless diversi da quelli TCGdex (le promo).
-const LIMITLESS_CODES: Readonly<Record<string, string>> = { 'SV-P': 'SVP', 'M-P': 'MP' };
+const LIMITLESS_CODES: Readonly<Record<string, string>> = {
+  'SV-P': 'SVP',
+  'M-P': 'MP',
+};
 
 /** Scansione giapponese su Limitless: "SM" 274px, "LG" 460px; numero senza zeri iniziali. */
-function limitlessUrl(setId: string, localId: string, size: CardImageSize): string {
+function limitlessUrl(
+  setId: string,
+  localId: string,
+  size: CardImageSize,
+): string {
   const code = LIMITLESS_CODES[setId] ?? setId;
   const number = localId.replace(/^0+(?=\d)/, '');
   return `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc/${code}/${code}_${number}_R_JP_${size === 'low' ? 'SM' : 'LG'}.png`;
@@ -72,10 +121,19 @@ function limitlessUrl(setId: string, localId: string, size: CardImageSize): stri
 
 // Le tabelle elencano i numeri per espansione ("001 002 …"): insiemi costruiti al primo uso.
 const lookups = new WeakMap<object, Map<string, Set<string>>>();
-function listed(table: Readonly<Record<string, string>>, setId: string, localId: string): boolean {
+function listed(
+  table: Readonly<Record<string, string>>,
+  setId: string,
+  localId: string,
+): boolean {
   let bySet = lookups.get(table);
   if (!bySet) {
-    bySet = new Map(Object.entries(table).map(([set, numbers]) => [set, new Set(numbers.split(' '))]));
+    bySet = new Map(
+      Object.entries(table).map(([set, numbers]) => [
+        set,
+        new Set(numbers.split(' ')),
+      ]),
+    );
     lookups.set(table, bySet);
   }
   return bySet.get(setId)?.has(localId) ?? false;

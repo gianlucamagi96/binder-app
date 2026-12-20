@@ -5,22 +5,31 @@ import {
   ZH_FROM_JA_LIMITLESS,
   ZH_FROM_JA_TCGDEX,
 } from './asian-fallback-images.data';
+import { CARDTRADER_IMAGES } from './cardtrader-images.data';
 import { FALLBACK_CARD_IMAGES } from './fallback-images.data';
 
 describe('cardImageUrl', () => {
   it('usa l’immagine di TCGdex quando c’è', () => {
-    expect(cardImageUrl('sv03.5-025', 'https://assets.tcgdex.net/en/sv/sv03.5/025', 'low')).toBe(
-      'https://assets.tcgdex.net/en/sv/sv03.5/025/low.webp',
-    );
-    expect(cardImageUrl('ja:SV2a-025', 'https://assets.tcgdex.net/ja/SV/SV2a/025', 'high')).toBe(
-      'https://assets.tcgdex.net/ja/SV/SV2a/025/high.webp',
-    );
+    expect(
+      cardImageUrl(
+        'sv03.5-025',
+        'https://assets.tcgdex.net/en/sv/sv03.5/025',
+        'low',
+      ),
+    ).toBe('https://assets.tcgdex.net/en/sv/sv03.5/025/low.webp');
+    expect(
+      cardImageUrl(
+        'ja:SV2a-025',
+        'https://assets.tcgdex.net/ja/SV/SV2a/025',
+        'high',
+      ),
+    ).toBe('https://assets.tcgdex.net/ja/SV/SV2a/025/high.webp');
   });
 
   it('usa la tabella anche quando TCGdex dichiara un’immagine che non esiste', () => {
-    expect(cardImageUrl('30th-R', 'https://assets.tcgdex.net/en/me/30th/R', 'high')).toBe(
-      'https://images.scrydex.com/pokemon/me55-R/large',
-    );
+    expect(
+      cardImageUrl('30th-R', 'https://assets.tcgdex.net/en/me/30th/R', 'high'),
+    ).toBe('https://images.scrydex.com/pokemon/me55-R/large');
   });
 
   it('ripiega su pokemontcg.io per le carte inglesi senza immagine', () => {
@@ -32,12 +41,34 @@ describe('cardImageUrl', () => {
     );
   });
 
+  it('ripiega sulle immagini scaricate da CardTrader, servite dal frontend', () => {
+    const [key, numbers] =
+      Object.entries(CARDTRADER_IMAGES).find(([k]) => k.startsWith('ja:')) ??
+      [];
+    expect(key).toBeDefined();
+    const setId = key!.slice('ja:'.length);
+    const localId = numbers!.split(' ')[0];
+    expect(cardImageUrl(`ja:${setId}-${localId}`, null, 'low')).toBe(
+      `/card-images/ja/${setId}/${localId}/low.webp`,
+    );
+    expect(fallbackCardImage(`ja:${setId}-${localId}`, 'high')).toBe(
+      `/card-images/ja/${setId}/${localId}/high.webp`,
+    );
+    expect(cardImageUrl('tk-xy-w-1', null, 'low')).toBe(
+      '/card-images/en/tk-xy-w/1/low.webp',
+    );
+  });
+
   it('per scrydex la versione grande è /large', () => {
     const [id, small] =
-      Object.entries(FALLBACK_CARD_IMAGES).find(([, url]) => url.endsWith('/small')) ?? [];
+      Object.entries(FALLBACK_CARD_IMAGES).find(([, url]) =>
+        url.endsWith('/small'),
+      ) ?? [];
     expect(id).toBeDefined();
     expect(fallbackCardImage(id!, 'low')).toBe(small);
-    expect(fallbackCardImage(id!, 'high')).toBe(small!.replace(/\/small$/, '/large'));
+    expect(fallbackCardImage(id!, 'high')).toBe(
+      small!.replace(/\/small$/, '/large'),
+    );
   });
 
   it('per le giapponesi ripiega su Limitless, numero senza zeri iniziali', () => {
@@ -49,7 +80,9 @@ describe('cardImageUrl', () => {
     expect(cardImageUrl(`ja:${setId}-${localId}`, undefined, 'low')).toBe(
       `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc/${code}/${code}_${number}_R_JP_SM.png`,
     );
-    expect(cardImageUrl(`ja:${setId}-${localId}`, null, 'high')).toMatch(/_R_JP_LG\.png$/);
+    expect(cardImageUrl(`ja:${setId}-${localId}`, null, 'high')).toMatch(
+      /_R_JP_LG\.png$/,
+    );
   });
 
   it('per le cinesi usa l’immagine della stessa carta giapponese', () => {
@@ -58,9 +91,14 @@ describe('cardImageUrl', () => {
     expect(cardImageUrl(`zh-tw:${setId}-${localId}`, null, 'high')).toBe(
       `https://assets.tcgdex.net/ja/${JA_SERIES[setId]}/${setId}/${localId}/high.webp`,
     );
-    const [limitlessSet, limitlessNumbers] = Object.entries(ZH_FROM_JA_LIMITLESS)[0];
+    const [limitlessSet, limitlessNumbers] =
+      Object.entries(ZH_FROM_JA_LIMITLESS)[0];
     expect(
-      cardImageUrl(`zh-tw:${limitlessSet}-${limitlessNumbers.split(' ')[0]}`, null, 'low'),
+      cardImageUrl(
+        `zh-tw:${limitlessSet}-${limitlessNumbers.split(' ')[0]}`,
+        null,
+        'low',
+      ),
     ).toMatch(/^https:\/\/limitlesstcg\..+_R_JP_SM\.png$/);
   });
 
@@ -72,9 +110,13 @@ describe('cardImageUrl', () => {
 
   it('per Limitless la versione grande è _LG', () => {
     const [id, small] =
-      Object.entries(FALLBACK_CARD_IMAGES).find(([, url]) => url.includes('limitlesstcg')) ?? [];
+      Object.entries(FALLBACK_CARD_IMAGES).find(([, url]) =>
+        url.includes('limitlesstcg'),
+      ) ?? [];
     expect(id).toBeDefined();
-    expect(fallbackCardImage(id!, 'high')).toBe(small!.replace(/_SM\.png$/, '_LG.png'));
+    expect(fallbackCardImage(id!, 'high')).toBe(
+      small!.replace(/_SM\.png$/, '_LG.png'),
+    );
   });
 
   it('la tabella contiene solo URL https di pokemontcg.io, scrydex o Limitless', () => {

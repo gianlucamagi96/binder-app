@@ -4,15 +4,17 @@
 // il suo catalogo è tutto qui. Gli id seguono lo schema TCGdex
 // ("<espansione>-<numero>"), così binder, wishlist e collezione li trattano
 // come le altre carte.
-import { fallbackCardImage } from './card-images';
+import { cardtraderImage, fallbackCardImage } from './card-images';
 import type { CatalogLanguage } from './catalog-language';
 import { JA_SUPPLEMENT_SETS } from './ja-supplement.data';
 import type { SupplementSetRow } from './supplement-row';
 import { ZH_CN_CATALOG_SETS } from './zh-cn-catalog.data';
 import { ZH_TW_SUPPLEMENT_SETS } from './zh-tw-supplement.data';
 
-const OFFICIAL_JA_IMAGES = 'https://www.pokemon-card.com/assets/images/card_images/large/';
-const LIMITLESS_IMAGES = 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc';
+const OFFICIAL_JA_IMAGES =
+  'https://www.pokemon-card.com/assets/images/card_images/large/';
+const LIMITLESS_IMAGES =
+  'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc';
 const TCGDEX_ASSETS = 'https://assets.tcgdex.net/';
 
 const ROWS: Partial<Record<CatalogLanguage, readonly SupplementSetRow[]>> = {
@@ -52,7 +54,10 @@ export type SupplementSet = {
   cards: SupplementCard[];
 };
 
-function imageOf(set: SupplementSetRow, value: string): SupplementCard['image'] {
+function imageOf(
+  set: SupplementSetRow,
+  value: string,
+): SupplementCard['image'] {
   if (!value) return { low: null, high: null };
   const kind = value[0];
   const rest = value.slice(1);
@@ -61,32 +66,57 @@ function imageOf(set: SupplementSetRow, value: string): SupplementCard['image'] 
     return { low: `${base}_SM.png`, high: `${base}_LG.png` };
   }
   if (kind === 'T') {
-    return { low: `${TCGDEX_ASSETS}${rest}/low.webp`, high: `${TCGDEX_ASSETS}${rest}/high.webp` };
+    return {
+      low: `${TCGDEX_ASSETS}${rest}/low.webp`,
+      high: `${TCGDEX_ASSETS}${rest}/high.webp`,
+    };
   }
   if (kind === 'J') {
     // La stessa carta giapponese: del supplemento o con la scansione di Limitless.
     const japanese = supplementCard('ja', rest);
     if (japanese) return japanese.image;
-    return { low: fallbackCardImage(`ja:${rest}`, 'low'), high: fallbackCardImage(`ja:${rest}`, 'high') };
+    return {
+      low: fallbackCardImage(`ja:${rest}`, 'low'),
+      high: fallbackCardImage(`ja:${rest}`, 'high'),
+    };
   }
   // Il sito ufficiale ha una sola risoluzione.
   const url = `${set.imageBase ?? OFFICIAL_JA_IMAGES}${value}`;
   return { low: url, high: url };
 }
 
-function parse(set: SupplementSetRow): SupplementSet {
+// Senza immagine nel supplemento: quella scaricata da CardTrader, se c'è.
+function withDownloaded(
+  image: SupplementCard['image'],
+  lang: CatalogLanguage,
+  cardId: string,
+): SupplementCard['image'] {
+  if (image.low) return image;
+  const appId = `${lang}:${cardId}`;
+  return {
+    low: cardtraderImage(appId, 'low'),
+    high: cardtraderImage(appId, 'high'),
+  };
+}
+
+function parse(set: SupplementSetRow, lang: CatalogLanguage): SupplementSet {
   const cards = set.cards
     .split('\n')
     .filter(Boolean)
     .map((line) => {
-      const [localId, name, nameEn, image, rarity, hp, types] = line.split('\t');
+      const [localId, name, nameEn, image, rarity, hp, types] =
+        line.split('\t');
       return {
         id: `${set.id}-${localId}`,
         setId: set.id,
         localId,
         name,
         ...(nameEn && { nameEn }),
-        image: imageOf(set, image ?? ''),
+        image: withDownloaded(
+          imageOf(set, image ?? ''),
+          lang,
+          `${set.id}-${localId}`,
+        ),
         rarity: rarity ?? '',
         hp: hp ? Number(hp) : null,
         types: types ? types.split(',') : [],
@@ -105,7 +135,10 @@ function parse(set: SupplementSetRow): SupplementSet {
   };
 }
 
-type Parsed = { sets: Map<string, SupplementSet>; cards: Map<string, SupplementCard> };
+type Parsed = {
+  sets: Map<string, SupplementSet>;
+  cards: Map<string, SupplementCard>;
+};
 const parsed = new Map<CatalogLanguage, Parsed>();
 
 // Dati letti al primo uso, per lingua.
@@ -117,7 +150,7 @@ function data(lang: CatalogLanguage): Parsed | undefined {
     entry = { sets: new Map(), cards: new Map() };
     parsed.set(lang, entry);
     for (const row of rows) {
-      const set = parse(row);
+      const set = parse(row, lang);
       entry.sets.set(set.id, set);
       for (const card of set.cards) entry.cards.set(card.id, card);
     }
@@ -131,12 +164,18 @@ export function supplementSets(lang: CatalogLanguage): SupplementSet[] {
 }
 
 /** Espansione del supplemento per id TCGdex ("S4a", "SMP"), se c'è. */
-export function supplementSet(lang: CatalogLanguage, setId: string): SupplementSet | undefined {
+export function supplementSet(
+  lang: CatalogLanguage,
+  setId: string,
+): SupplementSet | undefined {
   return data(lang)?.sets.get(setId);
 }
 
 /** Carta del supplemento per id TCGdex ("S4a-191"), se c'è. */
-export function supplementCard(lang: CatalogLanguage, cardId: string): SupplementCard | undefined {
+export function supplementCard(
+  lang: CatalogLanguage,
+  cardId: string,
+): SupplementCard | undefined {
   return data(lang)?.cards.get(cardId);
 }
 
