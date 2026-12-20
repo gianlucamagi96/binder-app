@@ -1,8 +1,17 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ExternalLink, Tag } from "lucide-react";
-import { fetchCardPrices, type CardPrices, type PriceFilters } from "@/lib/prices";
+import {
+  CARDTRADER_CONDITIONS,
+  conditionRank,
+  fetchCardPrices,
+  fetchCardtraderPrices,
+  type CardPrices,
+  type CardtraderPrices,
+  type PriceFilters,
+} from "@/lib/prices";
+import { usePersistentChoice } from "@/hooks/usePersistentChoice";
 import { LANGUAGE_OPTIONS, VARIANT_OPTIONS } from "@/lib/card-attributes";
 import { Select } from "@/components/ui/Select";
 import { dollar, euro } from "@/lib/collection";
@@ -278,6 +287,199 @@ export function CardPricesSection({
           </Source>
         </>
       )}
+
+      <CardtraderSource cardId={cardId} language={language} variant={variant} edition={edition} />
     </section>
+  );
+}
+
+// Le condizioni che CardTrader usa per i Pokémon (Mint e Heavily Played no).
+const CONDITION_FILTERS = ["Near Mint", "Slightly Played", "Moderately Played", "Played", "Poor"] as const;
+const CONDITION_CHOICES = ["all", ...CONDITION_FILTERS] as const;
+const SHOWN_LISTINGS = 6;
+
+const shortCondition = (condition: string) =>
+  CARDTRADER_CONDITIONS.find((c) => c.value === condition)?.short ?? condition;
+
+const currencyFormats = new Map<string, Intl.NumberFormat>();
+function formatPrice(value: number, currency: string) {
+  let format = currencyFormats.get(currency);
+  if (!format) {
+    format = new Intl.NumberFormat("it-IT", { style: "currency", currency });
+    currencyFormats.set(currency, format);
+  }
+  return format.format(value);
+}
+
+/**
+ * Inserzioni CardTrader della carta. Si caricano per conto loro (CardTrader
+ * risponde con i suoi tempi); la condizione minima filtra sul posto, senza
+ * richiedere di nuovo, ed è ricordata tra una carta e l'altra.
+ */
+function CardtraderSource({
+  cardId,
+  language,
+  variant,
+  edition,
+}: {
+  cardId: string;
+  language: string;
+  variant: string;
+  edition: string | null;
+}) {
+  const key = `${cardId}:${language}:${variant}`;
+  const [state, setState] = useState<{ key: string; data?: CardtraderPrices; error?: string } | null>(
+    null,
+  );
+  const [minCondition, setMinCondition] = usePersistentChoice(
+    "binder.cardtrader.condition",
+    CONDITION_CHOICES,
+    "all",
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCardtraderPrices(cardId, { language, variant })
+      .then((data) => {
+        if (!cancelled) setState({ key, data });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setState({ key, error: err instanceof Error ? err.message : "CardTrader non disponibile" });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cardId, language, variant, key]);
+
+  const current = state?.key === key ? state : null;
+  const data = current?.data;
+  const listings = useMemo(() => {
+    if (!data) return [];
+    if (minCondition === "all") return data.listings;
+    const limit = conditionRank(minCondition);
+    return data.listings.filter((listing) => conditionRank(listing.condition) <= limit);
+  }, [data, minCondition]);
+  const cheapestZero = listings.find((listing) => listing.zero);
+  // Le inserzioni arrivano tagliate alle più economiche: oltre, c'è il "+".
+  const more = data ? data.total > data.listings.length : false;
+
+  return (
+    <Source
+      title="CardTrader · in vendita"
+      note={[edition ? `Edizione ${edition}` : null, "Aggiornato da CardTrader fino a una volta al giorno"]
+        .filter(Boolean)
+        .join(" · ")}
+    >
+      <Select
+        label="Condizione minima"
+        id="price-cardtrader-condition"
+        value={minCondition}
+        onChange={(event) => setMinCondition(event.target.value as (typeof CONDITION_CHOICES)[number])}
+      >
+        <option value="all">Tutte le condizioni</option>
+        {CONDITION_FILTERS.map((condition, index) => (
+          <option key={condition} value={condition}>
+            {index === 0 ? condition : index === CONDITION_FILTERS.length - 1 ? `${condition} (tutte)` : `${condition} o meglio`}
+          </option>
+        ))}
+      </Select>
+
+      {!current && (
+        <div className="flex flex-col gap-2" role="status" aria-label="Caricamento prezzi CardTrader">
+          <div className="skeleton-shimmer h-14 rounded-[var(--radius-md)]" />
+          <div className="skeleton-shimmer h-4 w-1/2 rounded-[var(--radius-sm)]" />
+        </div>
+      )}
+      {current?.error && <Missing>{current.error}</Missing>}
+      {data?.status === "unavailable" && <Missing>CardTrader non è disponibile al momento.</Missing>}
+      {data?.status === "not_found" && <Missing>Carta non trovata su CardTrader.</Missing>}
+
+      {data && (data.status === "ok" || data.status === "empty") && (
+        <>
+          {listings.length > 0 ? (
+            <>
+              <dl className="grid grid-cols-2 gap-x-3 sm:grid-cols-3">
+                <Figure primary label="Da" value={formatPrice(listings[0].price, listings[0].currency)} />
+                <Figure
+                  label="Con CardTrader Zero"
+                  value={cheapestZero ? formatPrice(cheapestZero.price, cheapestZero.currency) : "—"}
+                />
+                <Figure label="Inserzioni" value={`${listings.length}${more ? "+" : ""}`} />
+              </dl>
+              <p className="text-[11px] text-foreground-muted">
+                Le più economiche, spedizione esclusa. Escluse gradate, firmate e alterate
+                {edition ? `; solo carte in edizione ${edition}.` : language ? "; solo nella lingua scelta." : "."}
+              </p>
+              <ul className="flex flex-col divide-y divide-border/60">
+                {listings.slice(0, SHOWN_LISTINGS).map((listing) => (
+                  <li key={listing.id}>
+                    <a
+                      href={data.url ?? undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Apri l'annuncio su CardTrader"
+                      className="flex min-h-10 items-center justify-between gap-3 text-sm transition-colors hover:text-foreground"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5 text-foreground-secondary">
+                        <span
+                          className="w-7 shrink-0 rounded-[3px] border border-border text-center font-mono text-[10px] leading-4 text-foreground"
+                          title={listing.condition}
+                        >
+                          {shortCondition(listing.condition)}
+                        </span>
+                        {listing.language && (
+                          <span className="shrink-0 font-mono text-[11px] text-foreground-muted" title="Lingua">
+                            {listing.language}
+                          </span>
+                        )}
+                        {listing.reverse && <span className="shrink-0 text-[11px]">Reverse</span>}
+                        {listing.firstEdition && <span className="shrink-0 text-[11px]">1ª ed.</span>}
+                        {listing.zero && (
+                          <span
+                            className="shrink-0 rounded-full bg-accent-soft px-1.5 text-[10px] font-medium leading-4 text-accent-text"
+                            title="Spedibile con CardTrader Zero, insieme ad altri acquisti"
+                          >
+                            Zero
+                          </span>
+                        )}
+                        {listing.country && (
+                          <span className="truncate text-[11px] text-foreground-muted" title="Paese del venditore">
+                            da {listing.country}
+                            {listing.professional ? " · pro" : ""}
+                          </span>
+                        )}
+                        <ExternalLink className="h-3 w-3 shrink-0 opacity-60" aria-hidden />
+                      </span>
+                      <span className="shrink-0 font-medium tabular-nums text-foreground">
+                        {formatPrice(listing.price, listing.currency)}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <Missing>
+              {data.listings.length > 0
+                ? "Nessuna inserzione in questa condizione."
+                : "Nessuna inserzione con questi filtri."}
+            </Missing>
+          )}
+          {data.url && (
+            <a
+              href={data.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-accent-text hover:underline"
+            >
+              Vedi tutte su CardTrader
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+            </a>
+          )}
+        </>
+      )}
+    </Source>
   );
 }
