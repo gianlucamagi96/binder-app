@@ -11,6 +11,7 @@ import {
   type CatalogLanguage,
 } from '../catalog/catalog-language';
 import type { FeaturedCardDto } from '../catalog/catalog.types';
+import { CardTagsService, MAX_TAG_LENGTH } from '../catalog/card-tags.service';
 import { CARD_TYPES, TcgdexService } from '../catalog/tcgdex.service';
 import { CollectionService } from '../collection/collection.service';
 import { OwnedCardsService } from '../collection/owned-cards.service';
@@ -28,6 +29,8 @@ const INSTRUCTIONS = `Binder è un album digitale di carte Pokémon. Ogni utente
 - Cataloghi (parametro language): en inglese (predefinito), it italiano, ja giapponese, zh-tw cinese tradizionale, zh-cn cinese semplificato. Una stessa carta in lingue diverse è una carta diversa, con il suo id.
 - Gli id hanno il prefisso del catalogo, tranne l'inglese: carte "sv03.5-025", "it:sv03.5-025", "ja:SV2a-025", "zh-tw:SV2a-025", "zh-cn:CBB1C-0107"; espansioni "sv03.5", "it:sv03.5", "ja:SV2a", "zh-cn:CBB1C". Prendili da search_cards e search_expansions.
 - Nei cataloghi giapponese e cinesi name è il nome originale (ピカチュウ, 皮卡丘) e nameEn quello inglese: si cerca con l'uno o con l'altro (es. query "pikachu" con language "ja").
+- La query di search_cards capisce anche i tag di ricerca, combinabili col nome: illustratore ("pikachu kanda"), rarità ("charizard sar", "full art", "oro"), tipo ("fuoco"), meccanica ("vmax", "fase 2"), generazione o regione ("gen 1", "alola"), varianti ("prima edizione", "master ball"), regolamento ("regolamento h"), Pokémon di un allenatore ("misty"), "evoluzioni di eevee". Funzionano in tutti i cataloghi. get_card elenca i tag di una carta.
+- L'utente può dare alle carte tag personali (tag_card, untag_card): sono cercabili come gli altri, solo da lui.
 - Una carta con quantity ≥ 1 è posseduta; con quantity 0 è solo segnata come mancante.
 - Per "cosa mi manca" usa get_missing_cards, per "dove ho messo una carta" find_in_collection.
 - Le wishlist sono liste di carte desiderate (STANDARD) o da cercare in fiera (MARKET, con priorità).
@@ -166,6 +169,7 @@ export class McpToolsService {
     private readonly ownership: OwnedCardsService,
     private readonly rateLimit: RateLimitService,
     private readonly wishlists: WishlistService,
+    private readonly cardTags: CardTagsService,
   ) {}
 
   createServer(authInfo?: AuthInfo): McpServer {
@@ -271,9 +275,9 @@ export class McpToolsService {
       {
         title: 'Cerca carte',
         description:
-          'Cerca carte nel catalogo per nome (anche con il numero, es. "pikachu 25/165"), espansione, tipo e rarità. Nei cataloghi ja, zh-tw e zh-cn il nome può essere originale o inglese. Con solo setId elenca le carte dell\'espansione, in qualunque catalogo. Tipo e rarità funzionano solo nei cataloghi en e it. Restituisce gli id da usare negli altri tool.',
+          'Cerca carte nel catalogo per nome (anche con il numero, es. "pikachu 25/165"), espansione, tipo e rarità. La query accetta anche i tag di ricerca, in tutti i cataloghi: illustratore, rarità, tipo, meccanica, generazione, varianti e i tag personali dell\'utente (es. "pikachu kanda", "charizard sar fuoco"). Nei cataloghi ja, zh-tw e zh-cn il nome può essere originale o inglese. Con solo setId elenca le carte dell\'espansione, in qualunque catalogo. Tipo e rarità funzionano solo nei cataloghi en e it. Restituisce gli id da usare negli altri tool.',
         inputSchema: z.object({
-          query: z.string().trim().min(2).max(100).optional().describe('Nome della carta, eventualmente con numero o espansione'),
+          query: z.string().trim().min(2).max(100).optional().describe('Nome della carta, eventualmente con numero, espansione o tag (es. "pikachu kanda")'),
           setId: setIdParam.optional().describe('Solo carte di questa espansione (id da search_expansions, es. "ja:SV2a"): fissa anche il catalogo'),
           type: z.enum(CARD_TYPES).optional().describe('Tipo di Pokémon, in inglese'),
           rarity: z
@@ -316,6 +320,7 @@ export class McpToolsService {
           } else if (args.query) {
             result = await this.catalog.searchCards(args.query, limit, page, lang, {
               setIds: set ? [set.id] : undefined,
+              personal: await this.cardTags.searchMap(caller.userId),
             });
           } else if (set) {
             result = isInternationalLanguage(lang)
@@ -394,7 +399,7 @@ export class McpToolsService {
       {
         title: 'Dettaglio carta',
         description:
-          "Dettaglio di una carta del catalogo (nome, espansione, rarità, tipi, PS, immagine) e dove l'utente la possiede. Con includeImage aggiunge l'immagine della carta.",
+          "Dettaglio di una carta del catalogo (nome, espansione, rarità, tipi, PS, immagine), i suoi tag di ricerca (automatici e personali) e dove l'utente la possiede. Con includeImage aggiunge l'immagine della carta.",
         inputSchema: z.object({
           cardId,
           includeImage: z.boolean().optional().describe("Allega l'immagine della carta (predefinito false)"),
@@ -407,7 +412,11 @@ export class McpToolsService {
           if (!card) {
             throw new ToolError(`Carta "${args.cardId}" non trovata: cerca l'id con search_cards.`);
           }
-          const ownership = await this.ownership.status(caller.userId, card.id);
+          const [ownership, tags, personalTags] = await Promise.all([
+            this.ownership.status(caller.userId, card.id),
+            this.catalog.getCardTags(card.id).catch(() => null),
+            this.cardTags.forCard(caller.userId, card.id),
+          ]);
           const image = publicCardImage(card.image);
           const extra = args.includeImage && image ? await this.imageContent(image) : undefined;
           return {
@@ -418,6 +427,8 @@ export class McpToolsService {
                 types: card.types.length ? card.types : undefined,
                 hp: card.hp,
               }),
+              tags: tags?.map((tag) => ({ label: tag.label, group: tag.group, query: tag.query })) ?? [],
+              personalTags: personalTags.map((tag) => tag.tag),
               owned: ownership.owned,
               inBinders: ownership.elsewhere.map((b) => ({
                 binderId: b.binderId,
@@ -962,6 +973,54 @@ export class McpToolsService {
               priority: item.priority,
               note: item.note,
             }),
+          };
+        }),
+    );
+
+    server.registerTool(
+      'tag_card',
+      {
+        title: 'Aggiungi un tag personale',
+        description:
+          'Aggiunge un tag personale a una carta (es. "deck lugia", "da scambiare", "regalo"): poi la carta si trova con search_cards anche con quel tag. Se la carta ha già il tag non cambia nulla.',
+        inputSchema: z.object({
+          cardId,
+          tag: z.string().trim().min(1).max(MAX_TAG_LENGTH).describe('Il tag, fino a 6 parole'),
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      (args) =>
+        this.run('tag_card', caller, async () => {
+          const card = await this.catalog.getCardDetail(args.cardId);
+          if (!card) {
+            throw new ToolError(`Carta "${args.cardId}" non trovata: cerca l'id con search_cards.`);
+          }
+          const tags = await this.cardTags.add(caller.userId, card.id, args.tag);
+          return {
+            summary: `${card.name} (${card.set.name}) ha il tag "${args.tag}".`,
+            data: { card: cardSummary(card, card.id), personalTags: tags.map((tag) => tag.tag) },
+          };
+        }),
+    );
+
+    server.registerTool(
+      'untag_card',
+      {
+        title: 'Togli un tag personale',
+        description:
+          'Toglie un solo tag personale da una sola carta: vanno indicati la carta e il tag. Gli altri tag e le altre carte con lo stesso tag non cambiano.',
+        inputSchema: z.object({
+          cardId,
+          tag: z.string().trim().min(1).max(MAX_TAG_LENGTH).describe('Il tag da togliere, da get_card (personalTags)'),
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      },
+      (args) =>
+        this.run('untag_card', caller, async () => {
+          const tags = await this.cardTags.remove(caller.userId, args.cardId, args.tag);
+          return {
+            summary: `Tolto il tag "${args.tag}" da "${args.cardId}".`,
+            data: { cardId: args.cardId, personalTags: tags.map((tag) => tag.tag) },
           };
         }),
     );

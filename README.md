@@ -11,6 +11,28 @@ binder-app/
   README.md
 ```
 
+## Tag di ricerca
+
+Ogni carta del catalogo ha dei tag automatici che la barra di ricerca capisce insieme al nome,
+in tutte le lingue del catalogo: `pikachu kanda`, `charizard sar`, `fuoco fase 2`, `gen 1 holo`.
+
+- **Da dove vengono:** dagli attributi del repository dei dati di TCGdex
+  ([tcgdex/cards-database](https://github.com/tcgdex/cards-database), licenza MIT), salvati in
+  `apps/backend/src/catalog/card-attributes.data.ts`. Lo script
+  `node scripts/generate-card-attributes.js` (dalla cartella del backend) li rigenera. Legge i
+  file TypeScript del repository solo come testo, senza eseguirli.
+- **Il cinese semplificato** prende gli attributi della carta giapponese o internazionale gemella,
+  con la rarità del proprio catalogo. Le carte fuori da TCGdex usano rarità, tipi e nome inglese.
+- **Famiglie di tag:** categoria (allenatore, aiuto, stadio, energia speciale…), tipo, meccanica
+  (ex, V, VMAX, VSTAR, GX, mega, fase 1/2…), rarità normalizzata (comune, rara, full art, alt art,
+  SAR, segreta, oro…), generazione e regione, forme regionali, Pokémon di un allenatore,
+  evoluzioni di Eevee, illustratore, varianti (holo, reverse, prima edizione, shadowless,
+  Poké Ball e Master Ball) e regolamento. Ogni tag ha sinonimi in italiano, inglese, giapponese e
+  cinese, definiti in `src/catalog/card-tags.ts`. La meccanica tera non c'è nei dati di TCGdex.
+- **Tag personali:** ogni utente può aggiungere i propri tag a una carta (dal suo dettaglio, o con
+  i tool MCP `tag_card` e `untag_card`). Li cerca solo lui; nella ricerca valgono più dei tag
+  automatici.
+
 ## Connettore MCP per Claude e ChatGPT
 
 Il backend espone un server MCP remoto (Streamable HTTP, senza stato) su un unico endpoint:
@@ -26,9 +48,9 @@ riguardano binder, catalogo e collezione: nessuno tocca scambi, trattative o pag
 |---|---|---|
 | `list_binders` | lettura | I tuoi binder, paginati |
 | `get_binder` | lettura | Un binder con pagine e carte (pagine paginate) |
-| `search_cards` | lettura | Cerca nel catalogo per nome, espansione, tipo, rarità |
+| `search_cards` | lettura | Cerca nel catalogo per nome, espansione, tipo, rarità e tag di ricerca |
 | `search_expansions` | lettura | Trova l'id di un'espansione dal nome |
-| `get_card` | lettura | Dettaglio di una carta, con immagine se richiesta |
+| `get_card` | lettura | Dettaglio di una carta con i suoi tag, e immagine se richiesta |
 | `get_collection_stats` | lettura | Totali e completamento per espansione |
 | `get_missing_cards` | lettura | Carte mancanti di un binder checklist (con pagina e tasca) o di un'espansione |
 | `find_in_collection` | lettura | Dove sono le copie possedute di una carta, per id o per nome |
@@ -41,6 +63,8 @@ riguardano binder, catalogo e collezione: nessuno tocca scambi, trattative o pag
 | `remove_card_from_binder` | scrittura, distruttivo | Svuota una tasca indicata esplicitamente |
 | `add_to_wishlist` | scrittura | Aggiunge una carta a una wishlist (senza id, a quella predefinita) |
 | `remove_from_wishlist` | scrittura, distruttivo | Toglie una sola carta da una wishlist |
+| `tag_card` | scrittura | Aggiunge un tag personale a una carta |
+| `untag_card` | scrittura, distruttivo | Toglie un tag personale da una carta |
 
 Il catalogo copre inglese, italiano, giapponese, cinese tradizionale e cinese semplificato
 (parametro `language`: `en`, `it`, `ja`, `zh-tw`, `zh-cn`). Gli id di carte ed espansioni hanno

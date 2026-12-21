@@ -30,6 +30,8 @@ export type IndexedCard = {
   nameWords: string[];
   /** Numero di collezione normalizzato ("025" → "25", "TG03" → "tg3"). */
   number: string;
+  /** Chiavi dei tag automatici (card-tags.ts). */
+  tags: string[];
 };
 
 type SetKeys = { id: string; abbreviation: string | null; words: string[] };
@@ -37,6 +39,8 @@ type SetKeys = { id: string; abbreviation: string | null; words: string[] };
 export type CardIndex = {
   cards: IndexedCard[];
   sets: Map<string, { set: IndexedSet; keys: SetKeys }>;
+  /** Parole dei tag (normalizzate, anche di più parole) → chiavi dei tag. */
+  vocabulary: Map<string, string[]>;
 };
 
 export type RawCard = {
@@ -48,6 +52,8 @@ export type RawCard = {
   imageUrl?: string | null;
   /** Nome inglese di una carta giapponese o cinese. */
   alias?: string | null;
+  /** Chiavi dei tag automatici. */
+  tags?: string[];
 };
 
 export type CardSort = 'relevance' | 'newest' | 'oldest';
@@ -63,6 +69,8 @@ export type CardSearchOptions = {
    * via (es. specie giapponesi cercate con il nome inglese).
    */
   preMatched?: { ids: Set<string>; tokens: string[] };
+  /** Tag personali dell'utente: parole normalizzate → id delle carte (con prefisso). */
+  personal?: Map<string, Set<string>>;
 };
 
 export type CardSearchResult = {
@@ -109,6 +117,7 @@ export function buildCardIndex(
   sets: IndexedSet[],
   excludedSetIds: Set<string>,
   toAppId: (id: string) => string = (id) => id,
+  tagTerms: (key: string) => string[] = () => [],
 ): CardIndex {
   const setMap = new Map<string, { set: IndexedSet; keys: SetKeys }>();
   for (const set of sets) {
@@ -152,9 +161,24 @@ export function buildCardIndex(
       aliasNorm,
       nameWords: [nameNorm, aliasNorm ?? ''].join(' ').split(' ').filter(Boolean),
       number: normalizeNumber(raw.localId),
+      tags: raw.tags ?? [],
     });
   }
-  return { cards, sets: setMap };
+
+  const vocabulary = new Map<string, string[]>();
+  const seen = new Set<string>();
+  for (const card of cards) {
+    for (const key of card.tags) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (const term of tagTerms(key)) {
+        const keys = vocabulary.get(term);
+        if (!keys) vocabulary.set(term, [key]);
+        else if (!keys.includes(key)) keys.push(key);
+      }
+    }
+  }
+  return { cards, sets: setMap, vocabulary };
 }
 
 /** Distanza di Damerau-Levenshtein (con trasposizioni adiacenti), interrotta oltre `max`. */
@@ -209,7 +233,14 @@ const SCORE = {
   numberWithTotal: 40,
   exactName: 100,
   namePhrasePrefix: 40,
+  /** Per parola: tag generico, illustratore o allenatore, tag personale. */
+  tag: 20,
+  tagSpecific: 25,
+  personalTag: 35,
 };
+
+const tagWordScore = (key: string) =>
+  key.startsWith('illus:') || key.startsWith('owner:') ? SCORE.tagSpecific : SCORE.tag;
 
 function matchName(token: string, card: IndexedCard, fuzzy: boolean): TokenMatch | null {
   const exact = { field: 'name', approximate: false, word: token } as const;
@@ -273,9 +304,52 @@ function tokenize(query: string): string[] {
 /** Parole della query che non indicano un'espansione né un numero: il "nome". */
 const PROMO_WORDS = new Set(['promo', 'promos']);
 
+/** Parti della query: una parola, o le parole di un tag ("shinji kanda", "full art"). */
+type Segment = {
+  tokens: string[];
+  /** Posizione della prima parola nella query. */
+  start: number;
+  tagKeys: string[];
+  personal: Set<string> | null;
+};
+
+const MAX_TAG_WORDS = 4;
+
+// Si prende, da sinistra, la frase più lunga che è un tag: "fase 1" è lo
+// stadio, non "fase" più il numero 1.
+function segmentQuery(
+  tokens: string[],
+  vocabulary: Map<string, string[]>,
+  personal?: Map<string, Set<string>>,
+): Segment[] {
+  let maxWords = MAX_TAG_WORDS;
+  for (const phrase of personal?.keys() ?? []) maxWords = Math.max(maxWords, phrase.split(' ').length);
+  const segments: Segment[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    let segment: Segment = { tokens: [tokens[i]], start: i, tagKeys: [], personal: null };
+    for (let length = Math.min(maxWords, tokens.length - i); length >= 1; length -= 1) {
+      const phrase = tokens.slice(i, i + length).join(' ');
+      const tagKeys = vocabulary.get(phrase);
+      const own = personal?.get(phrase);
+      if (tagKeys || own) {
+        segment = { tokens: tokens.slice(i, i + length), start: i, tagKeys: tagKeys ?? [], personal: own ?? null };
+        break;
+      }
+    }
+    segments.push(segment);
+    i += segment.tokens.length;
+  }
+  return segments;
+}
+
 export function nameTokens(index: CardIndex, query: string): string[] {
   const setKeys = [...index.sets.values()].map((entry) => entry.keys);
-  return tokenize(query).filter(
+  // Le parole dei tag ("kanda", "fuoco", "sar") non fanno parte del nome.
+  const untagged = segmentQuery(tokenize(query), index.vocabulary)
+    .filter((segment) => segment.tagKeys.length === 0)
+    .flatMap((segment) => segment.tokens);
+  return untagged.filter(
     (token) =>
       !/\d/.test(token) &&
       // "pikachu promo": "promo" filtra l'espansione, non fa parte del nome.
@@ -287,6 +361,7 @@ export function nameTokens(index: CardIndex, query: string): string[] {
 function scoreCards(
   index: CardIndex,
   tokens: string[],
+  segments: Segment[],
   fuzzy: boolean,
   preMatched: CardSearchOptions['preMatched'],
 ) {
@@ -303,31 +378,59 @@ function scoreCards(
   for (const card of index.cards) {
     const pre = preMatched?.ids.has(card.id) ? preMatched.tokens : null;
     const cardSetScores = setScores.get(card.set.id)!;
-    let total = 0;
-    let approximate = false;
-    const nameParts: string[] = [];
-    let matchedAll = true;
 
-    for (let i = 0; i < tokens.length; i += 1) {
+    // Una parola: nome, espansione o numero, il migliore.
+    const matchToken = (i: number) => {
       const token = tokens[i];
-      if (pre?.includes(token)) {
-        total += SCORE.nameWord;
-        continue;
-      }
+      if (pre?.includes(token)) return { score: SCORE.nameWord, approximate: false, word: undefined };
       const options: TokenMatch[] = [];
       const name = matchName(token, card, fuzzy);
       if (name) options.push(name);
       if (cardSetScores[i] > 0) options.push({ score: cardSetScores[i], field: 'set', approximate: false });
       const number = matchNumber(token, card);
       if (number > 0) options.push({ score: number, field: 'number', approximate: false });
-      if (options.length === 0) {
+      if (options.length === 0) return null;
+      const best = options.reduce((a, b) => (b.score > a.score ? b : a));
+      return { score: best.score, approximate: best.approximate, word: best.field === 'name' ? (best.word ?? token) : undefined };
+    };
+
+    let total = 0;
+    let approximate = false;
+    const nameParts: string[] = [];
+    let matchedAll = true;
+
+    for (const segment of segments) {
+      // Il tag: personale, o automatico della carta.
+      let tagTotal = 0;
+      if (segment.personal?.has(card.id)) tagTotal = SCORE.personalTag * segment.tokens.length;
+      for (const key of segment.tagKeys) {
+        if (card.tags.includes(key)) tagTotal = Math.max(tagTotal, tagWordScore(key) * segment.tokens.length);
+      }
+      // Le stesse parole cercate nel nome, nell'espansione e nel numero.
+      let plainTotal = 0;
+      let plainApproximate = false;
+      const plainParts: string[] = [];
+      let plainMatched = true;
+      for (let i = segment.start; i < segment.start + segment.tokens.length; i += 1) {
+        const match = matchToken(i);
+        if (!match) {
+          plainMatched = false;
+          break;
+        }
+        plainTotal += match.score;
+        plainApproximate ||= match.approximate;
+        if (match.word) plainParts.push(match.word);
+      }
+      if (plainMatched && plainTotal >= tagTotal) {
+        total += plainTotal;
+        approximate ||= plainApproximate;
+        nameParts.push(...plainParts);
+      } else if (tagTotal > 0) {
+        total += tagTotal;
+      } else {
         matchedAll = false;
         break;
       }
-      const best = options.reduce((a, b) => (b.score > a.score ? b : a));
-      total += best.score;
-      approximate ||= best.approximate;
-      if (best.field === 'name') nameParts.push(best.word ?? token);
     }
     if (!matchedAll) continue;
 
@@ -378,10 +481,11 @@ export function searchCardIndex(
   const tokens = tokenize(query);
   if (tokens.length === 0) return { hits: [], approximate: false, facets: [] };
 
-  let scored = scoreCards(index, tokens, false, options.preMatched);
+  const segments = segmentQuery(tokens, index.vocabulary, options.personal);
+  let scored = scoreCards(index, tokens, segments, false, options.preMatched);
   let approximate = false;
   if (scored.length === 0) {
-    scored = scoreCards(index, tokens, true, options.preMatched);
+    scored = scoreCards(index, tokens, segments, true, options.preMatched);
     approximate = scored.length > 0;
   }
 

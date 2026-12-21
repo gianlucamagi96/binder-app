@@ -37,6 +37,7 @@ import { Select } from "@/components/ui/Select";
 import { CardImage } from "@/components/cards/CardImage";
 import { HoloCard } from "@/components/cards/HoloCard";
 import { OwnershipControl } from "@/components/cards/OwnershipControl";
+import { CardTagsSection } from "@/components/cards/CardTagsSection";
 import { CardPricesSection } from "@/components/CardPricesSection";
 import { CardAttributeFields } from "@/components/CardAttributeFields";
 
@@ -385,6 +386,8 @@ export function CardDetailModal({
               Prezzi gradati e population (PSA, BGS, CGC, CCC, GRAAD)
               <ArrowUpRight className="h-3.5 w-3.5 opacity-70 group-hover:opacity-100" aria-hidden />
             </Link>
+
+            <CardTagsSection cardId={card.id} onNavigate={onClose} />
 
             <section
               aria-labelledby={`${titleId}-binder`}

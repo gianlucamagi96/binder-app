@@ -63,8 +63,18 @@ const fakeCatalog: Partial<Record<keyof TcgdexService, unknown>> = {
       : null;
   },
   getIllustratorCards: async () => null,
-  searchCards: async (query: string, limit: number, page: number) => {
-    const hits = CARDS.filter((c) => c.name.toLowerCase().includes(query.toLowerCase()));
+  getCardTags: async (id: string) =>
+    CARDS.some((c) => c.id === id) ? [{ key: 'illus:Mitsuhiro Arita', label: 'Mitsuhiro Arita', group: 'illustrator', query: 'Mitsuhiro Arita' }] : null,
+  // I tag personali passati dal tool: una query uguale a un tag trova le sue carte.
+  searchCards: async (
+    query: string,
+    limit: number,
+    page: number,
+    _lang?: string,
+    options: { personal?: Map<string, Set<string>> } = {},
+  ) => {
+    const tagged = options.personal?.get(query.toLowerCase());
+    const hits = CARDS.filter((c) => tagged?.has(c.id) || c.name.toLowerCase().includes(query.toLowerCase()));
     return { items: hits.slice((page - 1) * limit, page * limit), page, hasMore: false, total: hits.length };
   },
   searchCardsByAttributes: async (filters: { type?: string }, _limit: number, page: number) => ({
@@ -208,7 +218,7 @@ describe('Server MCP (e2e)', () => {
       const tools = Object.fromEntries(
         message(res).result.tools.map((t: { name: string; annotations: object }) => [t.name, t.annotations]),
       );
-      expect(Object.keys(tools)).toHaveLength(17);
+      expect(Object.keys(tools)).toHaveLength(19);
       expect(tools.list_binders).toMatchObject({ readOnlyHint: true });
       expect(tools.remove_card_from_binder).toMatchObject({ readOnlyHint: false, destructiveHint: true });
       expect(tools.add_card_to_binder).toMatchObject({ readOnlyHint: false, destructiveHint: false });
@@ -218,6 +228,8 @@ describe('Server MCP (e2e)', () => {
       expect(tools.update_card_in_slot).toMatchObject({ readOnlyHint: false, destructiveHint: true });
       expect(tools.add_to_wishlist).toMatchObject({ readOnlyHint: false, destructiveHint: false });
       expect(tools.remove_from_wishlist).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      expect(tools.tag_card).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+      expect(tools.untag_card).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     });
   });
 
@@ -499,6 +511,51 @@ describe('Server MCP (e2e)', () => {
       expect(twice.content[0].text).toContain('non è in questa wishlist');
       const noCard = await call(writeToken, 'remove_from_wishlist', { wishlistId });
       expect(noCard.isError).toBe(true);
+    });
+  });
+
+  describe('tag personali', () => {
+    it('tag_card, ricerca per tag, get_card e untag_card', async () => {
+      const tagged = await call(writeToken, 'tag_card', { cardId: 'sv03.5-001', tag: 'Deck erba' });
+      expect(tagged.isError).toBeFalsy();
+      expect(tagged.structuredContent!.personalTags).toEqual(['Deck erba']);
+      // Lo stesso tag scritto diversamente non si ripete.
+      const again = await call(writeToken, 'tag_card', { cardId: 'sv03.5-001', tag: 'deck  ERBA' });
+      expect(again.structuredContent!.personalTags).toEqual(['Deck erba']);
+
+      const found = await call(readToken, 'search_cards', { query: 'deck erba' });
+      expect(found.structuredContent!.items.map((c: { id: string }) => c.id)).toEqual(['sv03.5-001']);
+
+      const card = await call(readToken, 'get_card', { cardId: 'sv03.5-001' });
+      expect(card.structuredContent).toMatchObject({
+        personalTags: ['Deck erba'],
+        tags: [{ label: 'Mitsuhiro Arita', group: 'illustrator', query: 'Mitsuhiro Arita' }],
+      });
+
+      const missing = await call(writeToken, 'tag_card', { cardId: 'sv03.5-999', tag: 'x' });
+      expect(missing.isError).toBe(true);
+
+      const removed = await call(writeToken, 'untag_card', { cardId: 'sv03.5-001', tag: 'deck erba' });
+      expect(removed.structuredContent!.personalTags).toEqual([]);
+      const gone = await call(readToken, 'search_cards', { query: 'deck erba' });
+      expect(gone.structuredContent!.items).toEqual([]);
+    });
+
+    it('i tag di un utente non valgono per gli altri', async () => {
+      await call(writeToken, 'tag_card', { cardId: 'sv03.5-004', tag: 'segreto' });
+      const otherId = await createUser();
+      const { token } = await grants.createPersonalToken(otherId, {
+        name: 'altro-tag',
+        scopes: ['binder:write'],
+        expiresInDays: 30,
+      });
+      expect((await call(token, 'search_cards', { query: 'segreto' })).structuredContent!.items).toEqual([]);
+      expect((await call(token, 'get_card', { cardId: 'sv03.5-004' })).structuredContent!.personalTags).toEqual([]);
+      // Togliere un tag altrui non ha effetto.
+      await call(token, 'untag_card', { cardId: 'sv03.5-004', tag: 'segreto' });
+      expect((await call(readToken, 'get_card', { cardId: 'sv03.5-004' })).structuredContent!.personalTags).toEqual([
+        'segreto',
+      ]);
     });
   });
 

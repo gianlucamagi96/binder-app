@@ -308,7 +308,8 @@ export async function searchCatalogCards(
   setLanguage(search, options?.lang);
   if (options?.sort && options.sort !== "relevance") search.set("sort", options.sort);
   if (options?.setIds?.length) search.set("set", options.setIds.join(","));
-  const res = await fetch(`${API_URL}/catalog/cards/search?${search}`);
+  // Dal BFF: con la sessione la ricerca usa anche i tag personali dell'utente.
+  const res = await fetch(`/api/catalog/search?${search}`);
   if (!res.ok) {
     throw new Error("Ricerca fallita");
   }

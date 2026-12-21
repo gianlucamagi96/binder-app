@@ -1,6 +1,7 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Languages, Layers, SearchX, Sparkles } from "lucide-react";
 import type {
   CardSearchResult,
@@ -11,6 +12,7 @@ import type {
   SetFacet,
 } from "@/lib/catalog";
 import {
+  CATALOG_LANGUAGES,
   CATALOG_LANGUAGE_INFO,
   CATALOG_LANGUAGE_OPTIONS,
   displayName,
@@ -90,6 +92,32 @@ function groupBySerie(expansions: Expansion[]) {
     else groups.push({ serie: expansion.serie.name, items: [expansion] });
   }
   return groups;
+}
+
+/**
+ * Ricerca arrivata dall'indirizzo (/catalogo?q=…&lang=…), per esempio da un
+ * tag nel dettaglio di una carta: la applica e ripulisce l'indirizzo, così lo
+ * stesso tag cliccato di nuovo riparte.
+ */
+function UrlSearch({ onApply }: { onApply: (q: string, lang: CatalogLanguage | null) => void }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const q = params.get("q")?.trim() ?? "";
+  const lang = params.get("lang");
+  const apply = useRef(onApply);
+  useEffect(() => {
+    apply.current = onApply;
+  });
+  useEffect(() => {
+    if (!q) return;
+    const language = (CATALOG_LANGUAGES as readonly string[]).includes(lang ?? "")
+      ? (lang as CatalogLanguage)
+      : null;
+    apply.current(q, language);
+    router.replace(pathname, { scroll: false });
+  }, [q, lang, router, pathname]);
+  return null;
 }
 
 export default function CatalogoPage() {
@@ -278,6 +306,13 @@ export default function CatalogoPage() {
     setSetFacets([]);
   }
 
+  function applyUrlSearch(value: string, language: CatalogLanguage | null) {
+    if (language && language !== lang) handleLanguageChange(language);
+    handleQueryChange(value);
+    setDebouncedQuery(value);
+    window.scrollTo({ top: 0 });
+  }
+
   function handleLanguageChange(value: CatalogLanguage) {
     setLang(value);
     setSetFilter([]);
@@ -309,6 +344,9 @@ export default function CatalogoPage() {
 
   return (
     <PageContainer className="gap-6 pt-0 sm:pt-0 md:gap-8 md:pt-8">
+      <Suspense>
+        <UrlSearch onApply={applyUrlSearch} />
+      </Suspense>
       {/* Su smartphone: ricerca in cima con scansione e wishlist, poi le lingue in schede. */}
       <MobileTopBar
         className="-mx-4 sm:-mx-6"

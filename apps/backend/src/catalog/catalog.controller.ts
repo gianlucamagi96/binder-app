@@ -1,4 +1,8 @@
-import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Query, UseGuards } from '@nestjs/common';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import type { SafeUser } from '../auth/types/jwt-payload.type';
+import { CardTagsService } from './card-tags.service';
 import { TcgdexService } from './tcgdex.service';
 import { PaginationQueryDto } from './dto/pagination-query.dto';
 import { SearchQueryDto } from './dto/search-query.dto';
@@ -13,7 +17,10 @@ const DEFAULT_CATALOG_EXPANSIONS_LIMIT = 24;
 
 @Controller('catalog')
 export class CatalogController {
-  constructor(private readonly tcgdexService: TcgdexService) {}
+  constructor(
+    private readonly tcgdexService: TcgdexService,
+    private readonly cardTags: CardTagsService,
+  ) {}
 
   @Get('expansions')
   listExpansions(@Query() query: ExpansionsQueryDto) {
@@ -49,8 +56,11 @@ export class CatalogController {
     return this.tcgdexService.identifyCards(query.name ?? '', query.number ?? '');
   }
 
+  // Pubblica; con una sessione valida la ricerca usa anche i tag personali.
   @Get('cards/search')
-  searchCards(@Query() query: SearchQueryDto) {
+  @UseGuards(OptionalJwtAuthGuard)
+  async searchCards(@Query() query: SearchQueryDto, @CurrentUser() user: SafeUser | null) {
+    const personal = user ? await this.cardTags.searchMap(user.id) : undefined;
     return this.tcgdexService.searchCards(
       query.q,
       query.limit ?? DEFAULT_SEARCH_LIMIT,
@@ -63,6 +73,7 @@ export class CatalogController {
           .map((id) => id.trim())
           .filter(Boolean)
           .slice(0, 20),
+        personal,
       },
     );
   }
@@ -76,6 +87,16 @@ export class CatalogController {
       : await this.tcgdexService.getCardDetail(id);
     if (!card) throw new NotFoundException('Carta non trovata');
     return card;
+  }
+
+  // Tag automatici della carta, con le parole che la cercano.
+  @Get('cards/:id/tags')
+  async getCardTags(@Param('id') id: string) {
+    const tags = (await this.tcgdexService.isExcludedCard(id))
+      ? null
+      : await this.tcgdexService.getCardTags(id);
+    if (!tags) throw new NotFoundException('Carta non trovata');
+    return tags;
   }
 
   @Get('illustrators')

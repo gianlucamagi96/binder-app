@@ -65,6 +65,7 @@ import {
   type SupplementSet,
 } from './catalog-supplement';
 import { setLogo, withLogo } from './set-logos';
+import { cardTagKeys, describeTags, tagTerms, type CardTag } from './card-tags';
 
 const CACHE_TTL_SECONDS = 60 * 60 * 12; // 12 ore: espansioni/carte cambiano raramente
 const SEARCH_CACHE_TTL_SECONDS = 60 * 60; // 1 ora: utile per query ripetute (Ctrl+K)
@@ -584,6 +585,18 @@ export class TcgdexService {
     };
   }
 
+  /**
+   * Tag automatici di una carta (id dell'app), dall'indice di ricerca: gli
+   * stessi con cui la si trova dalla barra di ricerca. null se la carta non
+   * è nel catalogo.
+   */
+  async getCardTags(appId: string): Promise<CardTag[] | null> {
+    const ref = parseCatalogId(appId);
+    const index = await this.getCardIndex(ref.lang);
+    const card = index.cards.find((candidate) => candidate.id === appId);
+    return card ? describeTags(card.tags) : null;
+  }
+
   // Ricerca sull'indice in memoria di tutto il catalogo: nome, espansione e
   // numero insieme, errori di battitura tollerati, ordine per pertinenza.
   // Se l'indice non si può costruire (TCGdex irraggiungibile) si ripiega
@@ -593,7 +606,7 @@ export class TcgdexService {
     limit: number,
     page = 1,
     lang: CatalogLanguage = 'en',
-    options: { sort?: CardSort; setIds?: string[] } = {},
+    options: { sort?: CardSort; setIds?: string[]; personal?: Map<string, Set<string>> } = {},
   ): Promise<PaginatedCardSearchDto> {
     const normalized = normalizeSearchText(query);
     try {
@@ -727,6 +740,9 @@ export class TcgdexService {
       const alias = english?.sets.get(id)?.set.name;
       return alias && alias !== name ? alias : null;
     };
+    // Il nome inglese serve anche ai tag (forme regionali, allenatori, specie).
+    const englishName = (id: string, name: string) =>
+      lang === 'en' ? name : lang === 'it' ? (englishNames.get(id) ?? null) : (englishSearchAlias(name, lang) ?? null);
     const index = buildCardIndex(
       cards.map((card) => ({
         id: card.id,
@@ -738,6 +754,12 @@ export class TcgdexService {
           lang === 'it'
             ? englishAlias(card.id, card.name)
             : (englishSearchAlias(card.name, lang) ?? null),
+        tags: cardTagKeys({
+          lang,
+          id: card.id,
+          localId: card.localId,
+          englishName: englishName(card.id, card.name),
+        }),
       })).concat(
         supplementSets(lang).flatMap((set) =>
           set.cards.map((card) => ({
@@ -747,6 +769,15 @@ export class TcgdexService {
             image: null,
             imageUrl: card.image.low,
             alias: card.nameEn ?? englishSearchAlias(card.name, lang) ?? null,
+            tags: cardTagKeys({
+              lang,
+              id: card.id,
+              localId: card.localId,
+              englishName: card.nameEn ?? englishName(card.id, card.name),
+              rarity: card.rarity,
+              types: card.types,
+              hp: card.hp,
+            }),
           })),
         ),
       ),
@@ -763,6 +794,7 @@ export class TcgdexService {
       })),
       new Set(excludedSetIds),
       (id) => qualifyCatalogId(id, lang),
+      tagTerms,
     );
     this.logger.log(
       `Indice carte "${lang}": ${index.cards.length} carte in ${Date.now() - started} ms`,

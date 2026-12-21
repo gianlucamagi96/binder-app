@@ -24,6 +24,7 @@ model User {
   binders   Binder[]
   wishlists Wishlist[]
   gradedWatches GradedWatch[]
+  cardTags  CardTag[]
   sessions  Session[]
   mcpGrants McpGrant[]
 
@@ -226,6 +227,23 @@ model GradedWatch {
   createdAt    DateTime @default(now())
 
   @@unique([userId, tcgdexCardId])
+}
+
+// Tag di ricerca personali: parole scelte dall'utente per ritrovare una carta
+// dalla barra di ricerca ("deck lugia", "regalo"). cardId è l'id dell'app,
+// con il prefisso di lingua; tagKey è il tag normalizzato (minuscole, senza
+// accenti), usato per la ricerca e per non ripetere lo stesso tag.
+model CardTag {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cardId    String
+  tag       String
+  tagKey    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, cardId, tagKey])
+  @@index([userId, tagKey])
 }
 
 // Certificati letti dalle API ufficiali (oggi solo PSA): dati pubblici,
