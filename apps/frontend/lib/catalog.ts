@@ -244,6 +244,23 @@ export async function fetchExpansionDetail(
   return res.json();
 }
 
+/** Dettaglio di una carta per id dell'app ("sv03.5-025", "ja:SV2a-025"): rarità, PS, tipi, espansione. */
+export async function fetchCardDetail(id: string): Promise<FeaturedCard> {
+  const res = await fetch(`${API_URL}/catalog/cards/${encodeURIComponent(id)}`);
+  if (!res.ok) {
+    throw new Error("Carta non trovata");
+  }
+  return res.json();
+}
+
+/**
+ * Una carta arrivata da una ricerca ha solo nome, immagine ed espansione: il
+ * dettaglio va completato perché sia uguale da qualunque parte lo si apra.
+ */
+export function needsCardDetail(card: FeaturedCard): boolean {
+  return !card.set.id || (!card.rarity && card.hp === null && card.types.length === 0);
+}
+
 export type IdentifyCard = {
   id: string;
   name: string;

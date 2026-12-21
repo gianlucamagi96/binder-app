@@ -12,6 +12,7 @@ import { useBinderLayout } from "@/hooks/usePersistentChoice";
 import { useSlotInsertOrchestrator } from "@/hooks/useSlotInsertOrchestrator";
 import { BinderHeader } from "@/components/binder/BinderHeader";
 import { SlotEditorModal } from "@/components/SlotEditorModal";
+import { CardDetailModal } from "@/components/CardDetailModal";
 import { BinderPageNavigator } from "@/components/BinderPageNavigator";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
@@ -54,11 +55,17 @@ export function BinderWorkspace({
     revealSlotPage,
     removeBinder,
     reload,
+    refresh,
   } = useBinderPage(binderId, { spread });
   const { insertAnimation, commitSlotChange, handleInsertComplete } =
     useSlotInsertOrchestrator({ patchSlotLocal, revealSlotPage });
 
   const [editingSlot, setEditingSlot] = useState<BinderSlot | null>(null);
+  // Tasca di cui si guarda il dettaglio della carta.
+  const [viewingSlot, setViewingSlot] = useState<BinderSlot | null>(null);
+  // Dal dettaglio si può cambiare il possesso o inserire la carta in un binder:
+  // alla chiusura si rileggono le pagine a schermo.
+  const detailChanged = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const [wishlistPendingSlotId, setWishlistPendingSlotId] = useState<string | null>(null);
   const [bulkPending, setBulkPending] = useState(false);
@@ -71,6 +78,14 @@ export function BinderWorkspace({
   const copiesBeforeMissing = useRef(new Map<string, number>());
 
   const ready = state.status === "ready" ? state : null;
+  // La tasca nel dettaglio segue le modifiche alle pagine (es. "Ce l'ho" dal dettaglio).
+  const viewedSlot = viewingSlot
+    ? ((ready
+        ? [ready.binder.page, ...(ready.facing ? [ready.facing] : [])]
+            .flatMap((page) => page.slots)
+            .find((s) => s.id === viewingSlot.id)
+        : null) ?? viewingSlot)
+    : null;
   const version = ready
     ? [ready.binder.page, ...(ready.facing ? [ready.facing] : [])]
         .flatMap((page) => page.slots)
@@ -209,19 +224,33 @@ export function BinderWorkspace({
 
   function handleSlotClick(slot: BinderSlot) {
     if (insertAnimation) return;
-    // In modalità "Segna" la carta cambia stato; le tasche vuote aprono l'editor.
+    // In modalità "Segna" la carta cambia stato; una carta apre il suo
+    // dettaglio, come nel resto dell'app; le tasche vuote aprono l'editor.
     if (markMode && slot.tcgdexCardId) {
       void handleToggleOwned(slot);
       return;
     }
+    if (slot.tcgdexCardId && slot.card) {
+      detailChanged.current = false;
+      setViewingSlot(slot);
+      return;
+    }
     setEditingSlot(slot);
+  }
+
+  function closeDetail() {
+    setViewingSlot(null);
+    if (detailChanged.current) {
+      detailChanged.current = false;
+      void refresh();
+    }
   }
 
   const isChecklist =
     ready?.binder.type === "EXPANSION" || ready?.binder.type === "ARTIST";
 
 
-  const busy = !!editingSlot || !!insertAnimation;
+  const busy = !!editingSlot || !!viewingSlot || !!insertAnimation;
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
@@ -342,6 +371,28 @@ export function BinderWorkspace({
           wishlistPendingSlotId={wishlistPendingSlotId}
           insertAnimation={insertAnimation}
           onInsertComplete={handleInsertComplete}
+        />
+      )}
+
+      {viewedSlot?.card && (
+        <CardDetailModal
+          card={viewedSlot.card}
+          onClose={closeDetail}
+          binderSlot={{
+            slot: viewedSlot,
+            onEdit: () => {
+              closeDetail();
+              setEditingSlot(viewedSlot);
+            },
+          }}
+          onOwnershipChange={(owned) => {
+            if (viewedSlot.tcgdexCardId) syncCardOwnership(viewedSlot.tcgdexCardId, owned, "");
+            loadOwnedCards();
+            detailChanged.current = true;
+          }}
+          onAddedToBinder={() => {
+            detailChanged.current = true;
+          }}
         />
       )}
 

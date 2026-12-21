@@ -446,6 +446,21 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
     void load(current.status === "ready" ? current.binder.page.pageNumber : 1);
   }, [load]);
 
+  // Rilegge la vista a schermo senza lo stato di caricamento: dopo modifiche
+  // fatte altrove (es. dal dettaglio di una carta) che possono toccare queste pagine.
+  const refresh = useCallback(async () => {
+    const current = stateRef.current;
+    if (current.status !== "ready") return;
+    clearCache();
+    try {
+      // Senza il totale noto: un inserimento può aver aggiunto pagine.
+      const view = await fetchView(current.binder.page.pageNumber);
+      setState({ status: "ready", ...view });
+    } catch {
+      // Resta la vista che c'era.
+    }
+  }, [fetchView, clearCache]);
+
   return {
     state,
     navigating,
@@ -461,5 +476,6 @@ export function useBinderPage(binderId: string, { spread = false }: { spread?: b
     syncCardOwnership,
     removeBinder,
     reload,
+    refresh,
   };
 }

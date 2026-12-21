@@ -2,15 +2,17 @@
 
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, BookMarked, CheckCircle2, AlertCircle, Heart } from "lucide-react";
+import { ArrowUpRight, BookMarked, CheckCircle2, AlertCircle, Heart, Pencil } from "lucide-react";
 import type { FeaturedCard } from "@/lib/catalog";
 import {
   CATALOG_HTML_LANG,
   CATALOG_LANGUAGE_INFO,
   catalogLanguageOf,
   displayName,
+  fetchCardDetail,
+  needsCardDetail,
 } from "@/lib/catalog";
-import type { BinderListItem } from "@/lib/binders";
+import type { BinderListItem, BinderSlot } from "@/lib/binders";
 import { addCardToBinder, fetchBinders } from "@/lib/binders";
 import type { WishlistSummary } from "@/lib/wishlist";
 import {
@@ -19,6 +21,13 @@ import {
   fetchWishlists,
 } from "@/lib/wishlist";
 import { cardNumber, hasRarity, rarityTone } from "@/lib/card-display";
+import {
+  CONDITION_OPTIONS,
+  LANGUAGE_OPTIONS,
+  VARIANT_OPTIONS,
+  optionLabel,
+} from "@/lib/card-attributes";
+import { gradedBadge } from "@/lib/graded";
 import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -31,14 +40,59 @@ import { OwnershipControl } from "@/components/cards/OwnershipControl";
 import { CardPricesSection } from "@/components/CardPricesSection";
 import { CardAttributeFields } from "@/components/CardAttributeFields";
 
+/** Dettaglio aperto da una tasca di un binder: cosa c'è nella tasca e come modificarla. */
+export type BinderSlotContext = {
+  slot: BinderSlot;
+  onEdit: () => void;
+};
+
 type Props = {
   card: FeaturedCard;
   onClose: () => void;
+  binderSlot?: BinderSlotContext;
+  /** "Ce l'ho" / "Non ce l'ho" cambiato dal dettaglio. */
+  onOwnershipChange?: (owned: boolean) => void;
+  /** Carta inserita in un binder dal dettaglio. */
+  onAddedToBinder?: (binderId: string) => void;
 };
 
 const POKIFRAME_IMAGES = "https://cards.happread.com/";
 
-export function CardDetailModal({ card, onClose }: Props) {
+/**
+ * Il dettaglio di una carta, lo stesso in tutta l'app (catalogo, ricerca,
+ * wishlist, chat, binder). Una carta arrivata da una ricerca ha solo nome,
+ * immagine ed espansione: rarità, PS e tipi arrivano dal catalogo.
+ */
+export function CardDetailModal({
+  card: initialCard,
+  onClose,
+  binderSlot,
+  onOwnershipChange,
+  onAddedToBinder,
+}: Props) {
+  const [details, setDetails] = useState<FeaturedCard | null>(null);
+  const needsDetail = needsCardDetail(initialCard);
+  useEffect(() => {
+    if (!needsDetail) return;
+    let cancelled = false;
+    fetchCardDetail(initialCard.id)
+      .then((detail) => {
+        if (!cancelled) setDetails(detail);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCard.id, needsDetail]);
+  // L'immagine già a schermo resta quella: niente ricaricamento a metà.
+  const card: FeaturedCard =
+    needsDetail && details?.id === initialCard.id
+      ? {
+          ...details,
+          image: initialCard.image ?? details.image,
+          nameEn: initialCard.nameEn ?? details.nameEn,
+        }
+      : initialCard;
   const language = catalogLanguageOf(card.id);
   const langInfo = CATALOG_LANGUAGE_INFO[language];
   // Italiano, giapponese o cinese: l'edizione della carta è fissata dal catalogo.
@@ -150,6 +204,7 @@ export function CardDetailModal({ card, onClose }: Props) {
         language: attributes.language || null,
         variant: attributes.variant || null,
       });
+      onAddedToBinder?.(binderId);
       const binderName = binders?.find((b) => b.id === binderId)?.name ?? "binder";
       setFeedback({
         tone: "ok",
@@ -276,8 +331,10 @@ export function CardDetailModal({ card, onClose }: Props) {
           </div>
 
           <div className="flex flex-col gap-5 px-5 py-5 sm:px-6">
+            {binderSlot && <SlotSummary {...binderSlot} />}
+
             {/* Ce l'ho / Non ce l'ho: il binder personale "Le mie carte" */}
-            <OwnershipControl cardId={card.id} />
+            <OwnershipControl cardId={card.id} onChange={onOwnershipChange} />
 
             {/* Wishlist: azione rapida */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -432,5 +489,43 @@ export function CardDetailModal({ card, onClose }: Props) {
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** La tasca del binder da cui si è aperto il dettaglio: copie, attributi, gradazione. */
+function SlotSummary({ slot, onEdit }: BinderSlotContext) {
+  const graded =
+    slot.gradingCompany && slot.grade ? gradedBadge(slot.gradingCompany, slot.grade) : null;
+  const copies =
+    slot.quantity === 0 ? "Mancante" : slot.quantity === 1 ? "1 copia" : `${slot.quantity} copie`;
+  const attributes = [
+    optionLabel(VARIANT_OPTIONS, slot.variant),
+    optionLabel(LANGUAGE_OPTIONS, slot.language),
+    optionLabel(CONDITION_OPTIONS, slot.condition),
+  ].filter(Boolean);
+
+  return (
+    <section
+      aria-label="In questo binder"
+      className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-border bg-sunken/60 p-3 pl-4"
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="eyebrow">In questo binder · tasca {slot.position + 1}</p>
+        <p className="text-sm font-medium text-foreground">
+          {copies}
+          {graded && ` · ${graded}`}
+        </p>
+        {attributes.length > 0 && (
+          <p className="truncate text-xs text-foreground-muted">{attributes.join(" · ")}</p>
+        )}
+        {graded && slot.certNumber && (
+          <p className="font-mono text-xs text-foreground-muted">Cert. {slot.certNumber}</p>
+        )}
+      </div>
+      <Button variant="secondary" size="sm" onClick={onEdit}>
+        <Pencil className="h-4 w-4" aria-hidden />
+        Modifica
+      </Button>
+    </section>
   );
 }

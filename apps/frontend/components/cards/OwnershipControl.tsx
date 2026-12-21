@@ -16,7 +16,14 @@ type State =
  * personale "Le mie carte" o la toglie, e tutti gli altri binder seguono. Dice
  * anche dove si trova e in quali altri binder risulta posseduta.
  */
-export function OwnershipControl({ cardId }: { cardId: string }) {
+export function OwnershipControl({
+  cardId,
+  onChange,
+}: {
+  cardId: string;
+  /** Dopo il salvataggio: chi contiene allinea ciò che mostra (es. le tasche del binder). */
+  onChange?: (owned: boolean) => void;
+}) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +51,7 @@ export function OwnershipControl({ cardId }: { cardId: string }) {
     setState({ status: "ready", ownership: { ...previous, owned } });
     try {
       setState({ status: "ready", ownership: await setCardOwned(cardId, owned) });
+      onChange?.(owned);
     } catch (err) {
       setState({ status: "ready", ownership: previous });
       setError(err instanceof Error ? err.message : "Operazione non riuscita");

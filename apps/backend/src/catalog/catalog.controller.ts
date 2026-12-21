@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
 import { TcgdexService } from './tcgdex.service';
 import { PaginationQueryDto } from './dto/pagination-query.dto';
 import { SearchQueryDto } from './dto/search-query.dto';
@@ -65,6 +65,17 @@ export class CatalogController {
           .slice(0, 20),
       },
     );
+  }
+
+  // Dopo le rotte "cards/<nome>": qui arriva solo un id di carta
+  // ("sv03.5-025", "ja:SV2a-025", "zh-cn:CBB1C-0107").
+  @Get('cards/:id')
+  async getCard(@Param('id') id: string) {
+    const card = (await this.tcgdexService.isExcludedCard(id))
+      ? null
+      : await this.tcgdexService.getCardDetail(id);
+    if (!card) throw new NotFoundException('Carta non trovata');
+    return card;
   }
 
   @Get('illustrators')
