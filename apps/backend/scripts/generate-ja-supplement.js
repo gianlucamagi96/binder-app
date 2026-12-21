@@ -18,6 +18,9 @@
  *   immagini leggere, solo per le espansioni in cui almeno metà dei numeri ha lo
  *   stesso nome giapponese. Senza Limitless l'immagine è quella del sito ufficiale.
  * - Le carte senza numero di collezione (alcune promo) restano fuori.
+ * - Le espansioni dell'era MEGA che sono solo su Limitless (appena uscite, non
+ *   ancora su TCGdex né su type-null) si creano dal suo elenco: nomi giapponesi
+ *   e inglesi, tipo, rarità e immagini.
  */
 const fs = require('fs');
 const os = require('os');
@@ -61,7 +64,20 @@ function productName(product) {
 
 // ---------------------------------------------------------------- type-null
 
+// Una copia interrotta (.git senza HEAD) non si aggiorna: si riparte da capo.
+function isRepo(dir) {
+  try {
+    execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function ensureRepo() {
+  if (fs.existsSync(path.join(TN_DIR, '.git')) && !isRepo(TN_DIR) && !process.env.TYPE_NULL_DIR) {
+    fs.rmSync(TN_DIR, { recursive: true, force: true });
+  }
   if (!fs.existsSync(path.join(TN_DIR, '.git'))) {
     execFileSync('git', ['clone', '--depth', '1', '--filter=blob:none', '--sparse', REPO, TN_DIR], {
       stdio: 'inherit',
@@ -147,6 +163,37 @@ async function page(url) {
     await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
   }
   throw new Error(`Limitless non risponde: ${url}`);
+}
+
+// Simboli di tipo e rarità degli elenchi di Limitless.
+const LIMITLESS_TYPES = {
+  G: 'Grass', R: 'Fire', W: 'Water', L: 'Lightning', P: 'Psychic', F: 'Fighting',
+  D: 'Darkness', M: 'Metal', Y: 'Fairy', N: 'Dragon', C: 'Colorless',
+};
+const LIMITLESS_RARITY = {
+  Common: 'C', Uncommon: 'U', Rare: 'R', 'Double Rare': 'RR', 'Art Rare': 'AR', 'Super Rare': 'SR',
+  'Special Art Rare': 'SAR', 'Ultra Rare': 'UR', 'Hyper Rare': 'HR', 'Mega Ultra Rare': 'MUR',
+  'Shiny Rare': 'S', 'Shiny Super Rare': 'SSR', 'ACE SPEC Rare': 'ACE',
+};
+
+// Elenco completo di un'espansione: numero, nome, tipo (solo Pokémon) e rarità.
+async function limitlessList(code) {
+  const html = await page(`${LIMITLESS}/${code}?display=list`);
+  const text = (cell) => decode((cell ?? '').replace(/<[^>]+>/g, ' '));
+  const cards = [];
+  for (const [, body] of html.matchAll(/<tr data-hover="[^"]*">([\s\S]*?)<\/tr>/g)) {
+    const cells = [...body.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((match) => match[1]);
+    const link = /href="\/cards\/jp\/([^/"]+)\/([^"?]+)"/.exec(cells[1] ?? '');
+    if (!link || link[1] !== code) continue;
+    const symbol = /<span class="ptcg-symbol">([A-Z])<\/span>/.exec(cells[3] ?? '')?.[1];
+    cards.push({
+      number: link[2],
+      name: text(cells[2]),
+      type: (symbol && LIMITLESS_TYPES[symbol]) || null,
+      rarity: LIMITLESS_RARITY[text(cells[4])] ?? '',
+    });
+  }
+  return cards;
 }
 
 const MONTHS = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
@@ -389,6 +436,51 @@ async function main() {
       return;
     }
   });
+
+  // Espansioni dell'era MEGA solo su Limitless: nessun'altra fonte le ha ancora.
+  const covered = new Set(
+    [...output.flatMap((entry) => [entry.limitless, entry.id, entry.dir]), ...groups.map((group) => group.dir)]
+      .filter(Boolean)
+      .map((code) => code.toLowerCase()),
+  );
+  for (const [id, alias] of Object.entries(LIMITLESS_ALIASES)) {
+    if (tcgdexIds.has(id.toLowerCase()) || covered.has(id.toLowerCase())) covered.add(alias.toLowerCase());
+  }
+  const megaStart = ERA_STARTS.find(([era]) => era === 'M')[1];
+  for (const [code, info] of limitless) {
+    if (!info.date || info.date < megaStart) continue;
+    if (tcgdexIds.has(code.toLowerCase()) || covered.has(code.toLowerCase())) continue;
+    const list = await limitlessList(code);
+    if (list.length === 0) continue;
+    const [japanese, english] = await Promise.all([limitlessCards(code, false), limitlessCards(code, true)]);
+    const cards = list.map((card) => {
+      const translated = english.cards.get(numberKey(card.number))?.name;
+      return {
+        // Numeri a tre cifre come su TCGdex ("M6-001"): gli id restano gli stessi quando arriva.
+        localId: /^\d+$/.test(card.number) ? card.number.padStart(3, '0') : card.number,
+        name: card.name,
+        ...(translated && translated !== card.name && { nameEn: translated }),
+        image: '',
+        limitlessNumber: card.number,
+        rarity: card.rarity,
+        hp: null,
+        types: card.type ? [card.type] : [],
+      };
+    });
+    output.push({
+      id: code,
+      extendsTcgdex: false,
+      name: quoted(japanese.setName) ?? japanese.setName ?? code,
+      nameEn: info.name,
+      releaseDate: info.date,
+      limitless: code,
+      cards,
+      all: cards,
+      group: { dir: code, product: '' },
+    });
+    added += cards.length;
+    console.log(`Solo su Limitless: ${code} (${info.name}), ${cards.length} carte`);
+  }
 
   for (const entry of output) {
     if (entry.extendsTcgdex) continue;

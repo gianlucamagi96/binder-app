@@ -86,6 +86,7 @@ export const SET_LOGOS: Readonly<Record<string, string>> = {
   "ja:M5": "https://images.scrydex.com/pokemon/m5_ja-logo/logo",
   "ja:M6": "https://images.scrydex.com/pokemon/m6_ja-logo/logo",
   "ja:M6a": "https://images.scrydex.com/pokemon/m6a_ja-logo/logo",
+  "ja:M7": "https://images.scrydex.com/pokemon/m7_ja-logo/logo",
   "ja:MA": "https://images.scrydex.com/pokemon/ma_ja-logo/logo",
   "ja:MBD": "https://images.scrydex.com/pokemon/mbd_ja-logo/logo",
   "ja:MBG": "https://images.scrydex.com/pokemon/mbg_ja-logo/logo",

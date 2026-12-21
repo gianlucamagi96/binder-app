@@ -4168,6 +4168,87 @@ DPBP525	レジギガス		DP5/017140_P_REJIGIGASU.gif	R	120	Colorless`,
 154	ルカリオ	Lucario	L154		120	Fighting`,
   },
   {
+    "id":"M7","extendsTcgdex":false,"name":"ハドウシーカー","nameEn":"Aura Seeker","releaseDate":"2026-11-27","serie":{"id":"M","name":"ポケモンカードゲーム MEGA"},"limitless":"M7",
+    cards: `001	マダツボミ	Bellsprout	L1	C		Grass
+002	ウツドン	Weepinbell	L2	C		Grass
+003	ウツボット	Victreebel	L3	U		Grass
+004	ヤンヤンマ	Yanma	L4	C		Grass
+005	メガヤンマ	Yanmega	L5	U		Grass
+006	キモリ	Treecko	L6	C		Grass
+007	ジュプトル	Grovyle	L7	C		Grass
+008	ジュカインex	Sceptile ex	L8	RR		Grass
+009	カブルモ	Karrablast	L9	C		Grass
+010	チョボマキ	Shelmet	L10	C		Grass
+011	アギルダー	Accelgor	L11	U		Grass
+012	ロコン	Vulpix	L12	C		Fire
+013	キュウコン	Ninetales	L13	U		Fire
+014	ゼニガメ	Squirtle	L14	C		Water
+015	カメール	Wartortle	L15	C		Water
+016	カメックス	Blastoise	L16	R		Water
+017	ウパー	Wooper	L17	C		Water
+018	ヌオー	Quagsire	L18	U		Water
+019	ブイゼル	Buizel	L19	C		Water
+020	フローゼルex	Floatzel ex	L20	RR		Water
+021	フリージオ	Cryogonal	L21	C		Water
+022	オドリドリ	Oricorio	L22	C		Lightning
+023	パモ	Pawmi	L23	C		Lightning
+024	パモット	Pawmo	L24	C		Lightning
+025	パーモット	Pawmot	L25	R		Lightning
+026	ネイティ	Natu	L26	C		Psychic
+027	ネイティオ	Xatu	L27	U		Psychic
+028	アサナン	Meditite	L28	C		Psychic
+029	チャーレム	Medicham	L29	U		Psychic
+030	メガアブソルZex	Mega Absol Z ex	L30	RR		Psychic
+031	シンボラーex	Sigilyph ex	L31	RR		Psychic
+032	メロエッタ	Meloetta	L32	C		Psychic
+033	ヤレユータン	Oranguru	L33	R		Psychic
+034	ミブリム	Hatenna	L34	C		Psychic
+035	テブリム	Hattrem	L35	C		Psychic
+036	ブリムオン	Hatterene	L36	U		Psychic
+037	ワンリキー	Machop	L37	C		Fighting
+038	ゴーリキー	Machoke	L38	C		Fighting
+039	カイリキー	Machamp	L39	U		Fighting
+040	カポエラー	Hitmontop	L40	C		Fighting
+041	ナックラー	Trapinch	L41	C		Fighting
+042	ドジョッチ	Barboach	L42	C		Fighting
+043	ナマズン	Whiscash	L43	U		Fighting
+044	リオル	Riolu	L44	C		Fighting
+045	ナゲキ	Throh	L45	C		Fighting
+046	ルチャブル	Hawlucha	L46	U		Fighting
+047	タイレーツ	Falinks	L47	U		Fighting
+048	ダクマ	Kubfu	L48	C		Fighting
+049	いちげきウーラオス	Single Strike Urshifu	L49	R		Fighting
+050	れんげきウーラオス	Rapid Strike Urshifu	L50	R		Fighting
+051	マーイーカ	Inkay	L51	C		Darkness
+052	カラマネロ	Malamar	L52	U		Darkness
+053	キラーメ	Glimmet	L53	C		Darkness
+054	メガキラフロルex	Mega Glimmora ex	L54	RR		Darkness
+055	ディンルー	Ting-Lu	L55	R		Darkness
+056	クチート	Mawile	L56	U		Metal
+057	メガルカリオZex	Mega Lucario Z ex	L57	RR		Metal
+058	シュバルゴ	Escavalier	L58	U		Metal
+059	トゲデマルex	Togedemaru ex	L59	RR		Metal
+060	ブロロン	Varoom	L60	C		Metal
+061	ブロロローム	Revavroom	L61	R		Metal
+062	ミミズズ	Orthworm	L62	C		Metal
+063	ビブラーバ	Vibrava	L63	C		Dragon
+064	フライゴン	Flygon	L64	U		Dragon
+065	フカマル	Gible	L65	C		Dragon
+066	ガバイト	Gabite	L66	C		Dragon
+067	メガガブリアスZex	Mega Garchomp Z ex	L67	RR		Dragon
+068	ジジーロン	Drampa	L68	U		Dragon
+069	ニャース	Meowth	L69	C		Colorless
+070	ペルシアン	Persian	L70	U		Colorless
+071	カクレオン	Kecleon	L71	U		Colorless
+072	ゴンベ	Munchlax	L72	C		Colorless
+073	レジギガス	Regigigas	L73	R		Colorless
+074	きずなのタスキ	Bonding Sash	L74	U		
+075	コルニの本気	Korrina's Determination	L75	U		
+076	マキシの熱血	Crasher Wake's Passion	L76	U		
+077	レポーター	Reporter	L77	U		
+078	ファイトアリーナ	Fighting Arena	L78	U		`,
+  },
+  {
     "id":"MA","extendsTcgdex":false,"name":"プレミアムトレーナーボックスMEGA","nameEn":"Premium Trainer Box MEGA","releaseDate":"2025-08-01","serie":{"id":"M","name":"ポケモンカードゲーム MEGA"},"limitless":"MA",
     cards: `001	シェイミ	Shaymin	L1		80	Grass
 002	ミュウex	Mew ex	L2		180	Psychic
