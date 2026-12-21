@@ -33,13 +33,35 @@ const CARDS: FeaturedCardDto[] = [
   set: SET,
 }));
 
+// Un'espansione del catalogo giapponese: id con prefisso, nome originale e inglese.
+const JA_SET = { id: 'SV2a', name: 'ポケモンカード151', nameEn: 'Pokémon Card 151' };
+const JA_CARDS: FeaturedCardDto[] = [
+  ['001', 'フシギダネ', 'Bulbasaur'],
+  ['025', 'ピカチュウ', 'Pikachu'],
+].map(([n, name, nameEn]) => ({
+  id: `ja:SV2a-${n}`,
+  name,
+  nameEn,
+  image: `https://assets.tcgdex.net/ja/SV/SV2a/${n}/high.webp`,
+  rarity: '',
+  hp: null,
+  types: [],
+  set: JA_SET,
+}));
+
 const fakeCatalog: Partial<Record<keyof TcgdexService, unknown>> = {
-  getCardDetail: async (id: string) => CARDS.find((c) => c.id === id) ?? null,
+  getCardDetail: async (id: string) => [...CARDS, ...JA_CARDS].find((c) => c.id === id) ?? null,
+  getExpansionDetail: async (id: string, lang: string) => {
+    if (id !== JA_SET.id || lang !== 'ja') throw new Error('Espansione non trovata');
+    return { ...JA_SET, logo: null, cards: JA_CARDS };
+  },
   isExcludedCard: async () => false,
-  getExpansionSummary: async (id: string) =>
-    id === SET.id
-      ? { ...SET, logo: null, cards: CARDS.map((c) => ({ id: c.id, localId: c.id.split('-')[1], name: c.name })) }
-      : null,
+  getExpansionSummary: async (id: string) => {
+    const [set, cards] = id === SET.id ? [SET, CARDS] : id === `ja:${JA_SET.id}` ? [JA_SET, JA_CARDS] : [null, []];
+    return set
+      ? { id: set.id, name: set.name, logo: null, cards: cards.map((c) => ({ id: c.id, localId: c.id.split('-')[1], name: c.name })) }
+      : null;
+  },
   getIllustratorCards: async () => null,
   searchCards: async (query: string, limit: number, page: number) => {
     const hits = CARDS.filter((c) => c.name.toLowerCase().includes(query.toLowerCase()));
@@ -50,10 +72,10 @@ const fakeCatalog: Partial<Record<keyof TcgdexService, unknown>> = {
     page,
     hasMore: false,
   }),
-  listExpansions: async () => ({
+  listExpansions: async (_limit: number, _cursor: string | undefined, _query: string | undefined, lang: string) => ({
     items: [
       {
-        ...SET,
+        ...(lang === 'ja' ? JA_SET : SET),
         logo: null,
         releaseDate: '2023-09-22',
         cardCount: { total: 207, official: 165 },
@@ -309,6 +331,37 @@ describe('Server MCP (e2e)', () => {
     it('search_expansions', async () => {
       const result = await call(readToken, 'search_expansions', { query: '151' });
       expect(result.structuredContent!.items[0]).toMatchObject({ id: 'sv03.5', name: '151', cards: 207 });
+    });
+
+    it('cataloghi giapponese e cinesi', async () => {
+      const sets = await call(readToken, 'search_expansions', { query: '151', language: 'ja' });
+      expect(sets.structuredContent!.items[0]).toMatchObject({ id: 'ja:SV2a', nameEn: 'Pokémon Card 151' });
+
+      const bySet = await call(readToken, 'search_cards', { setId: 'ja:SV2a' });
+      expect(bySet.structuredContent!.items).toMatchObject([
+        { id: 'ja:SV2a-001', name: 'フシギダネ', nameEn: 'Bulbasaur' },
+        { id: 'ja:SV2a-025', name: 'ピカチュウ', nameEn: 'Pikachu' },
+      ]);
+      const paged = await call(readToken, 'search_cards', { setId: 'SV2a', language: 'ja', limit: 1 });
+      expect(paged.structuredContent).toMatchObject({ items: [{ id: 'ja:SV2a-001' }], hasMore: true, total: 2 });
+
+      const byType = await call(readToken, 'search_cards', { type: 'Fire', language: 'ja' });
+      expect(byType.isError).toBe(true);
+      expect(byType.content[0].text).toContain('en e it');
+      expect((await call(readToken, 'search_cards', { setId: 'ja:SV2a', language: 'zh-tw' })).isError).toBe(true);
+
+      for (const args of [{ setId: 'ja:SV2a' }, { setId: 'SV2a', language: 'ja' }]) {
+        const missing = await call(readToken, 'get_missing_cards', args);
+        expect(missing.structuredContent).toMatchObject({
+          setId: 'ja:SV2a',
+          total: 2,
+          owned: 0,
+          items: [{ id: 'ja:SV2a-001', number: '001', nameEn: 'Bulbasaur' }, { id: 'ja:SV2a-025' }],
+        });
+      }
+
+      const card = await call(readToken, 'get_card', { cardId: 'ja:SV2a-025' });
+      expect(card.structuredContent!.card).toMatchObject({ id: 'ja:SV2a-025', nameEn: 'Pikachu', catalog: 'ja' });
     });
 
     it('get_card', async () => {

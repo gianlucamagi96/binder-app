@@ -3,7 +3,13 @@ import { McpServer, type AuthInfo, type CallToolResult, type ContentBlock } from
 import * as z from 'zod';
 import { BindersService } from '../binders/binders.service';
 import { CONDITIONS, LANGUAGES, VARIANTS } from '../binders/card-attributes';
-import { CATALOG_LANGUAGES } from '../catalog/catalog-language';
+import {
+  CATALOG_LANGUAGES,
+  isInternationalLanguage,
+  parseCatalogId,
+  qualifyCatalogId,
+  type CatalogLanguage,
+} from '../catalog/catalog-language';
 import type { FeaturedCardDto } from '../catalog/catalog.types';
 import { CARD_TYPES, TcgdexService } from '../catalog/tcgdex.service';
 import { CollectionService } from '../collection/collection.service';
@@ -19,7 +25,9 @@ const SERVER_INFO = { name: 'binder', title: 'Binder', version: '1.0.0' };
 const INSTRUCTIONS = `Binder è un album digitale di carte Pokémon. Ogni utente ha dei binder (raccoglitori) fatti di pagine con una griglia di tasche (righe × colonne).
 - Tipi di binder: FREE (libero), EXPANSION (checklist di una o più espansioni: ogni carta del set ha già la sua tasca, quantity 0 = mancante), ARTIST (checklist delle carte di un illustratore), COLLECTION ("Le mie carte": le carte possedute).
 - Le pagine si contano da 1. Le tasche (slot) di una pagina si contano da 1, per righe da sinistra a destra: in un binder 3×3 la tasca 1 è in alto a sinistra e la 9 in basso a destra.
-- Gli id delle carte vengono da search_cards (es. "sv03.5-025" in inglese, "it:sv03.5-025" in italiano, "ja:SV2a-025" in giapponese). Gli id delle espansioni da search_expansions.
+- Cataloghi (parametro language): en inglese (predefinito), it italiano, ja giapponese, zh-tw cinese tradizionale, zh-cn cinese semplificato. Una stessa carta in lingue diverse è una carta diversa, con il suo id.
+- Gli id hanno il prefisso del catalogo, tranne l'inglese: carte "sv03.5-025", "it:sv03.5-025", "ja:SV2a-025", "zh-tw:SV2a-025", "zh-cn:CBB1C-0107"; espansioni "sv03.5", "it:sv03.5", "ja:SV2a", "zh-cn:CBB1C". Prendili da search_cards e search_expansions.
+- Nei cataloghi giapponese e cinesi name è il nome originale (ピカチュウ, 皮卡丘) e nameEn quello inglese: si cerca con l'uno o con l'altro (es. query "pikachu" con language "ja").
 - Una carta con quantity ≥ 1 è posseduta; con quantity 0 è solo segnata come mancante.
 - Per "cosa mi manca" usa get_missing_cards, per "dove ho messo una carta" find_in_collection.
 - Le wishlist sono liste di carte desiderate (STANDARD) o da cercare in fiera (MARKET, con priorità).
@@ -41,7 +49,12 @@ const cursor = z.string().max(20).optional().describe('Cursore restituito dalla 
 const language = z
   .enum(CATALOG_LANGUAGES)
   .optional()
-  .describe('Catalogo: en (inglese, predefinito), it, ja, zh-tw, zh-cn');
+  .describe('Catalogo: en (inglese, predefinito), it (italiano), ja (giapponese), zh-tw (cinese tradizionale), zh-cn (cinese semplificato)');
+const setIdParam = z
+  .string()
+  .min(1)
+  .max(40)
+  .describe('Id dell\'espansione da search_expansions, es. "sv03.5" o "ja:SV2a": il prefisso indica il catalogo');
 
 type ToolOutput = { summary: string; data: Record<string, unknown>; extra?: ContentBlock[] };
 
@@ -58,16 +71,38 @@ const compact = <T extends Record<string, unknown>>(value: T) =>
     Object.entries(value).filter(([, v]) => v !== null && v !== undefined && v !== ''),
   ) as Partial<T>;
 
+// Scansioni cinesi di PokéCottage: solo per il browser dell'utente (i termini
+// del sito vietano di ridistribuirle), mai ai connettori.
+const BROWSER_ONLY_IMAGES = ['https://pokecottagecdn.com/', 'https://images.squarespace-cdn.com/'];
+
 /**
  * Immagine pubblica di una carta. Le scansioni italiane servite da PokiFrame
  * sono pensate solo per il browser dell'utente: ai connettori si passa il
- * ripiego (la stessa carta su TCGdex). Le immagini locali stanno sul frontend.
+ * ripiego (la stessa carta su TCGdex). Quelle di PokéCottage non hanno
+ * ripiego: nessuna immagine. Le immagini locali stanno sul frontend.
  */
 export function publicCardImage(image: string | null | undefined): string | null {
   if (!image) return null;
   const hash = image.indexOf('#fallback=');
   const url = hash >= 0 ? decodeURIComponent(image.slice(hash + 10)) : image;
+  if (BROWSER_ONLY_IMAGES.some((prefix) => url.startsWith(prefix))) return null;
   return url.startsWith('/') ? `${frontendUrl()}${url}` : url;
+}
+
+/**
+ * Espansione da un id di search_expansions ("ja:SV2a") oppure senza prefisso
+ * con la lingua a parte ("SV2a" + ja): catalogo, id TCGdex e id dell'app.
+ */
+export function resolveSetId(setId: string, language?: CatalogLanguage) {
+  const ref = parseCatalogId(setId);
+  const prefixed = ref.id !== setId;
+  if (prefixed && language && language !== ref.lang) {
+    throw new ToolError(
+      `L'espansione "${setId}" è del catalogo ${ref.lang}, non ${language}: togli language o usa l'id dell'espansione in quel catalogo.`,
+    );
+  }
+  const lang = prefixed ? ref.lang : (language ?? 'en');
+  return { lang, id: ref.id, appId: qualifyCatalogId(ref.id, lang) };
 }
 
 function cardSummary(card: FeaturedCardDto | null | undefined, id: string) {
@@ -79,8 +114,15 @@ function cardSummary(card: FeaturedCardDto | null | undefined, id: string) {
     set: card.set.name,
     setId: card.set.id,
     rarity: card.rarity && card.rarity !== 'None' ? card.rarity : undefined,
+    catalog: catalogOf(card.id),
     image: publicCardImage(card.image),
   });
+}
+
+/** Catalogo di una carta, se non è l'inglese ("ja:SV2a-025" → "ja"). */
+function catalogOf(id: string): CatalogLanguage | undefined {
+  const { lang } = parseCatalogId(id);
+  return lang === 'en' ? undefined : lang;
 }
 
 const slotView = (position: number) => position + 1;
@@ -229,10 +271,10 @@ export class McpToolsService {
       {
         title: 'Cerca carte',
         description:
-          'Cerca carte nel catalogo per nome (anche con il numero, es. "pikachu 25/165"), espansione, tipo e rarità. Senza tipo e rarità serve query; tipo e rarità funzionano solo nei cataloghi en e it. Restituisce gli id da usare negli altri tool.',
+          'Cerca carte nel catalogo per nome (anche con il numero, es. "pikachu 25/165"), espansione, tipo e rarità. Nei cataloghi ja, zh-tw e zh-cn il nome può essere originale o inglese. Con solo setId elenca le carte dell\'espansione, in qualunque catalogo. Tipo e rarità funzionano solo nei cataloghi en e it. Restituisce gli id da usare negli altri tool.',
         inputSchema: z.object({
           query: z.string().trim().min(2).max(100).optional().describe('Nome della carta, eventualmente con numero o espansione'),
-          setId: z.string().max(40).optional().describe('Solo carte di questa espansione (id da search_expansions)'),
+          setId: setIdParam.optional().describe('Solo carte di questa espansione (id da search_expansions, es. "ja:SV2a"): fissa anche il catalogo'),
           type: z.enum(CARD_TYPES).optional().describe('Tipo di Pokémon, in inglese'),
           rarity: z
             .string()
@@ -249,21 +291,36 @@ export class McpToolsService {
       },
       (args) =>
         this.run('search_cards', caller, async () => {
-          const lang = args.language ?? 'en';
+          const set = args.setId ? resolveSetId(args.setId, args.language) : null;
+          const lang = set?.lang ?? args.language ?? 'en';
           const limit = args.limit ?? 10;
           const page = args.page ?? 1;
-          let result;
-          if (args.type || args.rarity || (args.setId && !args.query)) {
+          let result: {
+            items: { id: string; name: string; nameEn?: string; image: string | null; set: { id: string; name: string } | null }[];
+            hasMore: boolean;
+            total?: number;
+            approximate?: boolean;
+          };
+          if (args.type || args.rarity) {
+            if (!isInternationalLanguage(lang)) {
+              throw new ToolError(
+                `Tipo e rarità si filtrano solo nei cataloghi en e it. Nel catalogo ${lang} cerca per nome (query) o elenca le carte di un'espansione (setId).`,
+              );
+            }
             result = await this.catalog.searchCardsByAttributes(
-              { name: args.query, setId: args.setId, type: args.type, rarity: args.rarity },
+              { name: args.query, setId: set?.id, type: args.type, rarity: args.rarity },
               limit,
               page,
               lang,
             );
           } else if (args.query) {
             result = await this.catalog.searchCards(args.query, limit, page, lang, {
-              setIds: args.setId ? [args.setId] : undefined,
+              setIds: set ? [set.id] : undefined,
             });
+          } else if (set) {
+            result = isInternationalLanguage(lang)
+              ? await this.catalog.searchCardsByAttributes({ setId: set.id }, limit, page, lang)
+              : await this.expansionCards(set, limit, page);
           } else {
             throw new ToolError('Indica almeno query, oppure setId, type o rarity.');
           }
@@ -297,7 +354,7 @@ export class McpToolsService {
       {
         title: 'Cerca espansioni',
         description:
-          'Cerca le espansioni (set) del catalogo per nome, serie o sigla. Serve per trovare gli id da usare in search_cards (setId) e in create_binder (expansionIds).',
+          'Cerca le espansioni (set) di un catalogo per nome, serie o sigla (nei cataloghi ja, zh-tw e zh-cn anche col nome inglese, es. "151"). Gli id, con il prefisso del catalogo tranne l\'inglese ("ja:SV2a", "zh-cn:CBB1C"), vanno in search_cards (setId), get_missing_cards (setId) e create_binder (expansionIds).',
         inputSchema: z.object({
           query: z.string().trim().min(1).max(100).optional().describe('Nome, serie o sigla, es. "151" o "Scarlet"'),
           language,
@@ -308,15 +365,16 @@ export class McpToolsService {
       },
       (args) =>
         this.run('search_expansions', caller, async () => {
+          const lang = args.language ?? 'en';
           const result = await this.catalog.listExpansions(
             args.limit ?? PAGE_SIZE.default,
             args.cursor,
             args.query,
-            args.language ?? 'en',
+            lang,
           );
           const items = result.items.map((set) =>
             compact({
-              id: set.id,
+              id: qualifyCatalogId(set.id, lang),
               name: set.name,
               nameEn: set.nameEn,
               serie: set.serie.name,
@@ -413,10 +471,11 @@ export class McpToolsService {
       {
         title: 'Carte mancanti',
         description:
-          "Le carte che mancano all'utente: in un binder checklist (binderId, con pagina e tasca dove vanno) oppure in un'intera espansione (setId, confrontata con le carte possedute nella lingua di quel catalogo: \"sv03.5\" inglese, \"it:sv03.5\" italiano). Indica uno solo dei due. Paginato.",
+          "Le carte che mancano all'utente: in un binder checklist (binderId, con pagina e tasca dove vanno) oppure in un'intera espansione (setId, confrontata con le carte possedute nella lingua di quel catalogo: \"sv03.5\" inglese, \"it:sv03.5\" italiano, \"ja:SV2a\" giapponese, \"zh-cn:CBB1C\" cinese semplificato). Indica uno solo dei due. Paginato.",
         inputSchema: z.object({
           binderId: binderId.optional().describe('Binder EXPANSION o ARTIST, da list_binders'),
-          setId: z.string().min(1).max(40).optional().describe('Id dell\'espansione, da search_expansions'),
+          setId: setIdParam.optional(),
+          language: language.describe('Catalogo di setId, se l\'id non ha già il prefisso'),
           cursor,
           limit: z.number().int().min(1).max(100).optional().describe('Quante carte (max 100, predefinito 50)'),
         }),
@@ -454,23 +513,33 @@ export class McpToolsService {
             };
           }
 
-          const summary = await this.catalog.getExpansionSummary(args.setId!);
+          const set = resolveSetId(args.setId!, args.language);
+          const summary = await this.catalog.getExpansionSummary(set.appId);
           if (!summary) {
             throw new ToolError(`Espansione "${args.setId}" non trovata: cerca l'id con search_expansions.`);
           }
           const owned = await this.ownership.ownedIdSet(caller.userId);
           const missing = summary.cards.filter((card) => !owned.has(card.id));
+          // Giapponese e cinesi: anche il nome inglese di ogni carta.
+          const englishNames = isInternationalLanguage(set.lang)
+            ? new Map<string, string>()
+            : await this.catalog
+                .getExpansionDetail(set.id, set.lang)
+                .then((detail) => new Map(detail.cards.flatMap((card) => (card.nameEn ? [[card.id, card.nameEn] as const] : []))))
+                .catch(() => new Map<string, string>());
           const { slice, next } = page(missing);
           const total = summary.cards.length;
           return {
             summary: `Dell'espansione ${summary.name} ti mancano ${missing.length} carte su ${total} (ne hai ${total - missing.length}).${next ? ` Altre con cursor "${next}".` : ''}`,
             data: {
-              setId: summary.id,
+              setId: set.appId,
               set: summary.name,
               total,
               owned: total - missing.length,
               missing: missing.length,
-              items: slice.map((card) => ({ id: card.id, number: card.localId, name: card.name })),
+              items: slice.map((card) =>
+                compact({ id: card.id, number: card.localId, name: card.name, nameEn: englishNames.get(card.id) }),
+              ),
               nextCursor: next,
             },
           };
@@ -605,6 +674,20 @@ export class McpToolsService {
     );
   }
 
+  /** Carte di un'espansione nei cataloghi ja, zh-tw e zh-cn, paginate qui. */
+  private async expansionCards(set: ReturnType<typeof resolveSetId>, limit: number, page: number) {
+    const detail = await this.catalog.getExpansionDetail(set.id, set.lang).catch(() => null);
+    if (!detail) {
+      throw new ToolError(`Espansione "${set.appId}" non trovata: cerca l'id con search_expansions.`);
+    }
+    const offset = (page - 1) * limit;
+    return {
+      items: detail.cards.slice(offset, offset + limit),
+      hasMore: offset + limit < detail.cards.length,
+      total: detail.cards.length,
+    };
+  }
+
   private registerWriteTools(server: McpServer, caller: McpCaller) {
     server.registerTool(
       'create_binder',
@@ -620,7 +703,7 @@ export class McpToolsService {
             .min(1)
             .max(20)
             .optional()
-            .describe('Solo per EXPANSION: id delle espansioni, da search_expansions'),
+            .describe('Solo per EXPANSION: id delle espansioni da search_expansions, con il prefisso del catalogo (es. "sv03.5", "ja:SV2a")'),
           artistName: z.string().trim().min(1).max(120).optional().describe("Solo per ARTIST: nome dell'illustratore"),
           rows: z.number().int().min(1).max(10).optional().describe('Righe per pagina (predefinito 3)'),
           cols: z.number().int().min(1).max(10).optional().describe('Colonne per pagina (predefinito 3)'),

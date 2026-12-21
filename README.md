@@ -42,6 +42,13 @@ riguardano binder, catalogo e collezione: nessuno tocca scambi, trattative o pag
 | `add_to_wishlist` | scrittura | Aggiunge una carta a una wishlist (senza id, a quella predefinita) |
 | `remove_from_wishlist` | scrittura, distruttivo | Toglie una sola carta da una wishlist |
 
+Il catalogo copre inglese, italiano, giapponese, cinese tradizionale e cinese semplificato
+(parametro `language`: `en`, `it`, `ja`, `zh-tw`, `zh-cn`). Gli id di carte ed espansioni hanno
+il prefisso del catalogo, tranne l'inglese (`ja:SV2a-025`, `zh-cn:CBB1C`). Le carte giapponesi e
+cinesi si cercano col nome originale o inglese. Con il solo `setId`, `search_cards` elenca le carte
+di un'espansione in ogni lingua. I filtri per tipo e rarità valgono solo per inglese e italiano.
+Le scansioni di PokéCottage restano solo nell'app e non vengono passate ai connettori.
+
 I tool che modificano o tolgono qualcosa chiedono sempre anche l'id della carta attesa:
 se non coincide non cambia niente. Le wishlist non mostrano prezzi né acquisti.
 

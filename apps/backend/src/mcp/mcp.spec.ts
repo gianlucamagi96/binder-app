@@ -1,6 +1,6 @@
 import { isMetadataDocumentClientId, isPrivateAddress } from './client-metadata';
 import { grantedScopes, isOwnResource } from './mcp.config';
-import { publicCardImage } from './mcp-tools.service';
+import { publicCardImage, resolveSetId } from './mcp-tools.service';
 import { isAcceptableRedirectUri } from './oauth.service';
 
 describe('connettori MCP', () => {
@@ -53,5 +53,18 @@ describe('connettori MCP', () => {
       'http://localhost:3000/card-images/en/tk-xy-w/1/low.webp',
     );
     expect(publicCardImage(null)).toBeNull();
+    // PokéCottage: solo nel browser dell'utente.
+    expect(
+      publicCardImage('https://pokecottagecdn.com/mastersets/images/cards/x__large.webp'),
+    ).toBeNull();
+    expect(publicCardImage('https://images.squarespace-cdn.com/content/abc/Mew.png.webp')).toBeNull();
+  });
+
+  it('risolve gli id delle espansioni con o senza prefisso del catalogo', () => {
+    expect(resolveSetId('ja:SV2a')).toEqual({ lang: 'ja', id: 'SV2a', appId: 'ja:SV2a' });
+    expect(resolveSetId('SV2a', 'ja')).toEqual({ lang: 'ja', id: 'SV2a', appId: 'ja:SV2a' });
+    expect(resolveSetId('zh-cn:CBB1C', 'zh-cn')).toEqual({ lang: 'zh-cn', id: 'CBB1C', appId: 'zh-cn:CBB1C' });
+    expect(resolveSetId('sv03.5')).toEqual({ lang: 'en', id: 'sv03.5', appId: 'sv03.5' });
+    expect(() => resolveSetId('ja:SV2a', 'zh-tw')).toThrow('catalogo ja');
   });
 });
