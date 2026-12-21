@@ -116,7 +116,7 @@ const DEFINITIONS: Record<string, TagDefinition> = {
   'rar:hyper': {
     label: 'Iper rara (oro)',
     group: 'rarity',
-    terms: ['iper rara', 'hyper rare', 'hr', 'gold', 'oro', 'dorata'],
+    terms: ['iper rara', 'hyper rare', 'hr', 'gold', 'oro', 'dorata', 'mur', 'mega ultra rare'],
   },
   'rar:shiny': { label: 'Shiny', group: 'rarity', terms: ['shiny', 'cromatico', 'cromatica', 'shiny rare', 'ssr'] },
   'rar:character': {
@@ -331,6 +331,8 @@ const RARITIES: Record<string, string[]> = {
   'hyper rare': ['rar:hyper', ...FULL_ART],
   hr: ['rar:hyper', ...FULL_ART],
   'mega hyper rare': ['rar:hyper', 'mech:mega', ...FULL_ART],
+  'mega ultra rare': ['rar:hyper', 'mech:mega', ...FULL_ART],
+  mur: ['rar:hyper', 'mech:mega', ...FULL_ART],
   'mega attack rare': ['mech:mega'],
   'shiny rare': ['rar:shiny'],
   'shiny rare v': ['rar:shiny', 'mech:v'],

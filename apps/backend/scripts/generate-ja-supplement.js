@@ -21,6 +21,10 @@
  * - Le espansioni dell'era MEGA che sono solo su Limitless (appena uscite, non
  *   ancora su TCGdex né su type-null) si creano dal suo elenco: nomi giapponesi
  *   e inglesi, tipo, rarità e immagini.
+ * - Le carte che ancora mancano a Limitless e al sito ufficiale (le rarità alte
+ *   appena uscite) si prendono da Scrydex, solo per le espansioni in
+ *   SCRYDEX_EXTRAS e solo per i numeri che nessun'altra fonte ha: appena
+ *   Limitless le pubblica, vincono le sue.
  */
 const fs = require('fs');
 const os = require('os');
@@ -163,6 +167,97 @@ async function page(url) {
     await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
   }
   throw new Error(`Limitless non risponde: ${url}`);
+}
+
+// ---------------------------------------------------------------- Scrydex
+
+// Uso personale, scelto dall'utente: i termini di Scrydex vietano di copiarne
+// i dati. Le immagini restano su Scrydex (riferimento "X:<id>") e non passano
+// ai connettori MCP. Da togliere se l'app diventa pubblica o commerciale.
+const SCRYDEX = 'https://scrydex.com/pokemon';
+const SCRYDEX_EXTRAS = { M7: 'aura-seeker/m7_ja' };
+const SCRYDEX_CACHE = path.join(os.tmpdir(), 'binder-scrydex-cards');
+const SCRYDEX_TYPES = {
+  草: 'Grass', 炎: 'Fire', 水: 'Water', 雷: 'Lightning', 超: 'Psychic', 闘: 'Fighting',
+  悪: 'Darkness', 鋼: 'Metal', フェアリー: 'Fairy', ドラゴン: 'Dragon', 竜: 'Dragon', 無: 'Colorless',
+};
+const SCRYDEX_RARITY = {
+  コモン: 'C', アンコモン: 'U', レア: 'R', ダブルレア: 'RR', アートレア: 'AR', スーパーレア: 'SR',
+  スペシャルアートレア: 'SAR', ウルトラレア: 'UR', 超ウルトラレア: 'MUR', ハイパーレア: 'HR',
+};
+
+// Una richiesta al secondo, con le pagine in cache nella cartella temporanea.
+let lastScrydex = 0;
+async function scrydexPage(url, name) {
+  fs.mkdirSync(SCRYDEX_CACHE, { recursive: true });
+  const file = path.join(SCRYDEX_CACHE, `${name}.html`);
+  if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
+  const wait = lastScrydex + 1000 - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  lastScrydex = Date.now();
+  const response = await fetch(url, { headers: { 'User-Agent': 'binder-app catalog importer' } });
+  if (!response.ok) throw new Error(`Scrydex ${response.status}: ${url}`);
+  const html = await response.text();
+  fs.writeFileSync(file, html);
+  return html;
+}
+
+const VALUE_TYPES = new Set(['string', 'string[]', 'integer', 'number', 'boolean', 'array', 'object', 'object[]']);
+// Campi della scheda "Data Details" (campo, tipo, descrizione, valore).
+function scrydexFields(html) {
+  const tokens = html
+    .replace(/<script[\s\S]*?<\/script>/g, '')
+    .replace(/<style[\s\S]*?<\/style>/g, '')
+    .replace(/<[^>]+>/g, '\n')
+    .split('\n')
+    .map((token) => decode(token))
+    .filter(Boolean);
+  const start = tokens.indexOf('Data Details');
+  const fields = {};
+  for (let i = start + 1; start >= 0 && i < tokens.length - 1; i++) {
+    if (!VALUE_TYPES.has(tokens[i + 1]) || tokens[i] in fields) continue;
+    const [key, type] = [tokens[i], tokens[i + 1]];
+    let j = i + 2;
+    if (/^(The|Any) /.test(tokens[j] ?? '')) j++;
+    if (type.endsWith('[]') || type === 'array') {
+      if (tokens[j] !== '[') continue;
+      const end = tokens.indexOf(']', j);
+      fields[key] = tokens.slice(j + 1, end).join(', ').split(/,\s*/).filter(Boolean);
+    } else if (type !== 'object') {
+      fields[key] = tokens[j];
+    }
+  }
+  const title = /<title>([^<]*)/.exec(html)?.[1] ?? '';
+  fields.nameEn = decode(title).replace(/\s+#\S+\s+-.*$/, '');
+  return fields;
+}
+
+// Carte dell'espansione su Scrydex che mancano a `known` (numeri normalizzati).
+async function scrydexCards(path_, known) {
+  const html = await scrydexPage(`${SCRYDEX}/expansions/${path_}`, path_.replace(/\W+/g, '_'));
+  const id = path_.split('/').pop();
+  const links = new Map();
+  for (const [, slug, number] of html.matchAll(new RegExp(`href="/pokemon/cards/([^/"]+)/${id}-(\\w+)`, 'g'))) {
+    if (!links.has(number)) links.set(number, slug);
+  }
+  const cards = [];
+  for (const [number, slug] of links) {
+    if (known.has(numberKey(number))) continue;
+    const fields = scrydexFields(await scrydexPage(`${SCRYDEX}/cards/${slug}/${id}-${number}`, `${id}-${number}`));
+    if (!fields.name) continue;
+    const pokemon = fields.supertype === 'ポケモン';
+    cards.push({
+      localId: /^\d+$/.test(number) ? number.padStart(3, '0') : number,
+      name: fields.name,
+      ...(fields.nameEn && fields.nameEn !== fields.name && { nameEn: fields.nameEn }),
+      image: `X:${id}-${number}`,
+      // "114/078 MUR": il codice stampato sulla carta; se manca, dal nome della rarità.
+      rarity: /\s([A-Z]+)$/.exec(fields.printed_number ?? '')?.[1] ?? SCRYDEX_RARITY[fields.rarity] ?? '',
+      hp: pokemon && /^\d+$/.test(fields.hp ?? '') ? Number(fields.hp) : null,
+      types: pokemon ? (fields.types ?? []).map((type) => SCRYDEX_TYPES[type]).filter(Boolean) : [],
+    });
+  }
+  return cards;
 }
 
 // Simboli di tipo e rarità degli elenchi di Limitless.
@@ -474,12 +569,25 @@ async function main() {
       nameEn: info.name,
       releaseDate: info.date,
       limitless: code,
+      // Il numero stampato "/078": le rarità segrete aggiunte dopo lo superano.
+      official: cards.length,
       cards,
       all: cards,
       group: { dir: code, product: '' },
     });
     added += cards.length;
     console.log(`Solo su Limitless: ${code} (${info.name}), ${cards.length} carte`);
+  }
+
+  // Scrydex: solo i numeri che le altre fonti non hanno ancora.
+  for (const entry of output) {
+    const scrydex = SCRYDEX_EXTRAS[entry.id];
+    if (!scrydex) continue;
+    const known = new Set(entry.all.map((card) => numberKey(card.localId)));
+    const extra = await scrydexCards(scrydex, known);
+    entry.cards.push(...extra);
+    added += extra.length;
+    console.log(`Scrydex: ${entry.id}, ${extra.length} carte in più`);
   }
 
   for (const entry of output) {
@@ -521,6 +629,7 @@ async function main() {
     name: entry.name,
     ...(entry.nameEn && { nameEn: entry.nameEn }),
     releaseDate: entry.releaseDate ?? '',
+    ...(entry.official && entry.official < entry.cards.length && { official: entry.official }),
     serie: entry.serie,
     limitless: entry.limitless ?? null,
     cards: rows(entry),
@@ -536,7 +645,8 @@ async function main() {
     [
       '// File generato da scripts/generate-ja-supplement.js: non modificarlo a mano.',
       '// Carte giapponesi che mancano su TCGdex, dal sito ufficiale tramite',
-      '// github.com/type-null/PTCG-database; date, nomi inglesi e immagini da Limitless TCG.',
+      '// github.com/type-null/PTCG-database; date, nomi inglesi e immagini da Limitless TCG;',
+      '// le carte non ancora pubblicate altrove da Scrydex (immagini "X:<id>").',
       '',
       "import type { SupplementSetRow } from './supplement-row';",
       '',

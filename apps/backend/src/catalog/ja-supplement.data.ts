@@ -1,6 +1,7 @@
 // File generato da scripts/generate-ja-supplement.js: non modificarlo a mano.
 // Carte giapponesi che mancano su TCGdex, dal sito ufficiale tramite
-// github.com/type-null/PTCG-database; date, nomi inglesi e immagini da Limitless TCG.
+// github.com/type-null/PTCG-database; date, nomi inglesi e immagini da Limitless TCG;
+// le carte non ancora pubblicate altrove da Scrydex (immagini "X:<id>").
 
 import type { SupplementSetRow } from './supplement-row';
 
@@ -4168,7 +4169,7 @@ DPBP525	レジギガス		DP5/017140_P_REJIGIGASU.gif	R	120	Colorless`,
 154	ルカリオ	Lucario	L154		120	Fighting`,
   },
   {
-    "id":"M7","extendsTcgdex":false,"name":"ハドウシーカー","nameEn":"Aura Seeker","releaseDate":"2026-11-27","serie":{"id":"M","name":"ポケモンカードゲーム MEGA"},"limitless":"M7",
+    "id":"M7","extendsTcgdex":false,"name":"ハドウシーカー","nameEn":"Aura Seeker","releaseDate":"2026-11-27","official":78,"serie":{"id":"M","name":"ポケモンカードゲーム MEGA"},"limitless":"M7",
     cards: `001	マダツボミ	Bellsprout	L1	C		Grass
 002	ウツドン	Weepinbell	L2	C		Grass
 003	ウツボット	Victreebel	L3	U		Grass
@@ -4246,7 +4247,43 @@ DPBP525	レジギガス		DP5/017140_P_REJIGIGASU.gif	R	120	Colorless`,
 075	コルニの本気	Korrina's Determination	L75	U		
 076	マキシの熱血	Crasher Wake's Passion	L76	U		
 077	レポーター	Reporter	L77	U		
-078	ファイトアリーナ	Fighting Arena	L78	U		`,
+078	ファイトアリーナ	Fighting Arena	L78	U		
+079	マダツボミ	Bellsprout	X:m7_ja-79	AR	60	Grass
+080	キュウコン	Ninetales	X:m7_ja-80	AR	110	Fire
+081	カメックス	Blastoise	X:m7_ja-81	AR	170	Water
+082	ブイゼル	Buizel	X:m7_ja-82	AR	70	Water
+083	ヤレユータン	Oranguru	X:m7_ja-83	AR	120	Psychic
+084	ブリムオン	Hatterene	X:m7_ja-84	AR	150	Psychic
+085	リオル	Riolu	X:m7_ja-85	AR	80	Fighting
+086	ルチャブル	Hawlucha	X:m7_ja-86	AR	80	Fighting
+087	タイレーツ	Falinks	X:m7_ja-87	AR	90	Fighting
+088	キラーメ	Glimmet	X:m7_ja-88	AR	70	Darkness
+089	ペルシアン	Persian	X:m7_ja-89	AR	100	Colorless
+090	レジギガス	Regigigas	X:m7_ja-90	AR	160	Colorless
+091	ジュカインex	Sceptile ex	X:m7_ja-91	SR	310	Grass
+092	フローゼルex	Floatzel ex	X:m7_ja-92	SR	260	Water
+093	メガアブソルZ ex	Mega Absol Z ex	X:m7_ja-93	SR	270	Psychic
+094	シンボラーex	Sigilyph ex	X:m7_ja-94	SR	210	Psychic
+095	メガキラフロルex	Mega Glimmora ex	X:m7_ja-95	SR	320	Darkness
+096	メガルカリオZ ex	Mega Lucario Z ex	X:m7_ja-96	SR	330	Metal
+097	トゲデマルex	Togedemaru ex	X:m7_ja-97	SR	170	Metal
+098	メガガブリアスZ ex	Mega Garchomp Z ex	X:m7_ja-98	SR	360	Dragon
+099	ポケギア3.0	Pokégear 3.0	X:m7_ja-99	SR		
+100	きずなのタスキ	Bonding Sash	X:m7_ja-100	SR		
+101	コルニの本気	Korrina's Seriousness	X:m7_ja-101	SR		
+102	マキシの熱血	Crasher Wake's Fervor	X:m7_ja-102	SR		
+103	レポーター	Reporter	X:m7_ja-103	SR		
+104	ファイトアリーナ	Fighting Arena	X:m7_ja-104	SR		
+105	テレパス超エネルギー	Telepathic Psychic Energy	X:m7_ja-105	SR		
+106	シャドーエネルギー	Shadowy Darkness Energy	X:m7_ja-106	SR		
+107	マグネット鋼エネルギー	Magnetic Metal Energy	X:m7_ja-107	SR		
+108	メガアブソルZ ex	Mega Absol Z ex	X:m7_ja-108	SAR	270	Psychic
+109	シンボラーex	Sigilyph ex	X:m7_ja-109	SAR	210	Psychic
+110	メガルカリオZ ex	Mega Lucario Z ex	X:m7_ja-110	SAR	330	Metal
+111	メガガブリアスZ ex	Mega Garchomp Z ex	X:m7_ja-111	SAR	360	Dragon
+112	コルニの本気	Korrina's Seriousness	X:m7_ja-112	SAR		
+113	マキシの熱血	Crasher Wake's Fervor	X:m7_ja-113	SAR		
+114	メガルカリオZ ex	Mega Lucario Z ex	X:m7_ja-114	MUR	330	Metal`,
   },
   {
     "id":"MA","extendsTcgdex":false,"name":"プレミアムトレーナーボックスMEGA","nameEn":"Premium Trainer Box MEGA","releaseDate":"2025-08-01","serie":{"id":"M","name":"ポケモンカードゲーム MEGA"},"limitless":"MA",

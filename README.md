@@ -71,7 +71,8 @@ Il catalogo copre inglese, italiano, giapponese, cinese tradizionale e cinese se
 il prefisso del catalogo, tranne l'inglese (`ja:SV2a-025`, `zh-cn:CBB1C`). Le carte giapponesi e
 cinesi si cercano col nome originale o inglese. Con il solo `setId`, `search_cards` elenca le carte
 di un'espansione in ogni lingua. I filtri per tipo e rarità valgono solo per inglese e italiano.
-Le scansioni di PokéCottage restano solo nell'app e non vengono passate ai connettori.
+Le scansioni di PokéCottage e di Scrydex (le rarità alte giapponesi appena uscite, finché Limitless
+non le pubblica) restano solo nell'app e non vengono passate ai connettori.
 
 I tool che modificano o tolgono qualcosa chiedono sempre anche l'id della carta attesa:
 se non coincide non cambia niente. Le wishlist non mostrano prezzi né acquisti.

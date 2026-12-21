@@ -16,6 +16,7 @@ const OFFICIAL_JA_IMAGES =
 const LIMITLESS_IMAGES =
   'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc';
 const TCGDEX_ASSETS = 'https://assets.tcgdex.net/';
+const SCRYDEX_IMAGES = 'https://images.scrydex.com/pokemon/';
 
 const ROWS: Partial<Record<CatalogLanguage, readonly SupplementSetRow[]>> = {
   ja: JA_SUPPLEMENT_SETS,
@@ -48,6 +49,8 @@ export type SupplementSet = {
   releaseDate: string;
   /** Data per ordinare l'elenco quando la fonte non pubblica quella di uscita. */
   sortDate: string;
+  /** Carte dell'elenco principale, se diverso dal totale (le rarità segrete lo superano). */
+  official?: number;
   serie: { id: string; name: string };
   /** Espansione giapponese con le stesse carte, se nota. */
   japaneseTwin?: string;
@@ -61,6 +64,11 @@ function imageOf(
   if (!value) return { low: null, high: null };
   // Indirizzo completo (scansioni ufficiali giapponesi delle carte cinesi): una sola risoluzione.
   if (value.startsWith('https://')) return { low: value, high: value };
+  // Scrydex: carte appena uscite che le altre fonti non hanno ancora.
+  if (value.startsWith('X:')) {
+    const base = `${SCRYDEX_IMAGES}${value.slice(2)}`;
+    return { low: `${base}/small`, high: `${base}/large` };
+  }
   const kind = value[0];
   const rest = value.slice(1);
   if (kind === 'L' && set.limitless) {
@@ -134,6 +142,7 @@ function parse(set: SupplementSetRow, lang: CatalogLanguage): SupplementSet {
     ...(set.nameEn && { nameEn: set.nameEn }),
     releaseDate: set.releaseDate,
     sortDate: set.releaseDate || set.sortDate || '',
+    ...(set.official && { official: set.official }),
     serie: set.serie,
     ...(set.japaneseTwin && { japaneseTwin: set.japaneseTwin }),
     cards,

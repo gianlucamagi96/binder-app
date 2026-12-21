@@ -74,9 +74,14 @@ const compact = <T extends Record<string, unknown>>(value: T) =>
     Object.entries(value).filter(([, v]) => v !== null && v !== undefined && v !== ''),
   ) as Partial<T>;
 
-// Scansioni cinesi di PokéCottage: solo per il browser dell'utente (i termini
-// del sito vietano di ridistribuirle), mai ai connettori.
-const BROWSER_ONLY_IMAGES = ['https://pokecottagecdn.com/', 'https://images.squarespace-cdn.com/'];
+// Scansioni di PokéCottage (cinesi) e di Scrydex (giapponesi appena uscite):
+// solo per il browser dell'utente (i termini dei siti vietano di
+// ridistribuirle), mai ai connettori.
+const BROWSER_ONLY_IMAGES = [
+  'https://pokecottagecdn.com/',
+  'https://images.squarespace-cdn.com/',
+  'https://images.scrydex.com/',
+];
 
 /**
  * Immagine pubblica di una carta. Le scansioni italiane servite da PokiFrame

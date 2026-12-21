@@ -114,7 +114,7 @@ function withSupplementSets(expansions: CachedExpansion[], lang: CatalogLanguage
       name: supplement.name,
       logo: null,
       releaseDate: supplement.releaseDate,
-      cardCount: { total: count, official: count },
+      cardCount: { total: count, official: supplement.official ?? count },
       serie: supplement.serie,
       abbreviation: null,
       listed: count,
@@ -389,7 +389,7 @@ export class TcgdexService {
       name: supplement.name,
       logo: null,
       releaseDate: supplement.releaseDate,
-      cardCount: { total: supplement.cards.length, official: supplement.cards.length },
+      cardCount: { total: supplement.cards.length, official: supplement.official ?? supplement.cards.length },
       serie: supplement.serie,
       cards: supplement.cards.map((card) => supplementCardDto(card, set, lang)),
     };

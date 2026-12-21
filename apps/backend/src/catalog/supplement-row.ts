@@ -13,6 +13,8 @@ export type SupplementSetRow = {
   serie: { id: string; name: string };
   /** Espansione giapponese con le stesse carte (cinese semplificato): per il logo. */
   japaneseTwin?: string;
+  /** Carte dell'elenco principale (il "/078" stampato), se diverso dal totale. */
+  official?: number;
   /** Codice Limitless per le immagini "L<numero>". */
   limitless: string | null;
   /** Indirizzo a cui si aggiungono i percorsi delle immagini (sito ufficiale). */
