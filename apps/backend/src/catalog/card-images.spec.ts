@@ -5,6 +5,7 @@ import {
   ZH_FROM_JA_LIMITLESS,
   ZH_FROM_JA_TCGDEX,
 } from './asian-fallback-images.data';
+import { ZH_TW_OFFICIAL_IMAGES } from './zh-tw-official-images.data';
 import { CARDTRADER_IMAGES } from './cardtrader-images.data';
 import { FALLBACK_CARD_IMAGES } from './fallback-images.data';
 
@@ -103,20 +104,28 @@ describe('cardImageUrl', () => {
     );
   });
 
-  it('per le cinesi usa l’immagine della stessa carta giapponese', () => {
+  it('per le cinesi tradizionali preferisce la scansione ufficiale taiwanese', () => {
+    const [setId, entries] = Object.entries(ZH_TW_OFFICIAL_IMAGES)[0];
+    const [localId, file] = entries.split(' ')[0].split(':');
+    expect(cardImageUrl(`zh-tw:${setId}-${localId}`, null, 'high')).toBe(
+      `https://asia.pokemon-card.com/tw/card-img/${file}`,
+    );
+    expect(cardImageUrl(`zh-cn:${setId}-${localId}`, null, 'high')).not.toContain(
+      'asia.pokemon-card.com',
+    );
+  });
+
+  it('per le altre cinesi usa l’immagine della stessa carta giapponese', () => {
+    // Le tradizionali di queste liste hanno ormai tutte la scansione ufficiale:
+    // la regola resta per gli id che non ce l'hanno (qui un id zh-cn).
     const [setId, numbers] = Object.entries(ZH_FROM_JA_TCGDEX)[0];
     const localId = numbers.split(' ')[0];
-    expect(cardImageUrl(`zh-tw:${setId}-${localId}`, null, 'high')).toBe(
+    expect(cardImageUrl(`zh-cn:${setId}-${localId}`, null, 'high')).toBe(
       `https://assets.tcgdex.net/ja/${JA_SERIES[setId]}/${setId}/${localId}/high.webp`,
     );
-    const [limitlessSet, limitlessNumbers] =
-      Object.entries(ZH_FROM_JA_LIMITLESS)[0];
+    const [limitlessSet, limitlessNumbers] = Object.entries(ZH_FROM_JA_LIMITLESS)[0];
     expect(
-      cardImageUrl(
-        `zh-tw:${limitlessSet}-${limitlessNumbers.split(' ')[0]}`,
-        null,
-        'low',
-      ),
+      cardImageUrl(`zh-cn:${limitlessSet}-${limitlessNumbers.split(' ')[0]}`, null, 'low'),
     ).toMatch(/^https:\/\/limitlesstcg\..+_R_JP_SM\.png$/);
   });
 

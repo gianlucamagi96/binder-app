@@ -59,6 +59,8 @@ function imageOf(
   value: string,
 ): SupplementCard['image'] {
   if (!value) return { low: null, high: null };
+  // Indirizzo completo (scansioni ufficiali giapponesi delle carte cinesi): una sola risoluzione.
+  if (value.startsWith('https://')) return { low: value, high: value };
   const kind = value[0];
   const rest = value.slice(1);
   if (kind === 'L' && set.limitless) {

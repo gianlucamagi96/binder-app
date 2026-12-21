@@ -8,6 +8,7 @@ import { CARDTRADER_IMAGES } from './cardtrader-images.data';
 import { parseCatalogId } from './catalog-language';
 import { FALLBACK_CARD_IMAGES } from './fallback-images.data';
 import { EN_SERIES, IT_FROM_EN_TCGDEX } from './italian-fallbacks.data';
+import { ZH_TW_OFFICIAL_IMAGES } from './zh-tw-official-images.data';
 
 export type CardImageSize = 'low' | 'high';
 
@@ -18,6 +19,7 @@ export type CardImageSize = 'low' | 'high';
  * - italiane: la scansione italiana di PokiFrame, con la stessa carta in
  *   inglese (stesso id) come ripiego;
  * - giapponesi: la scansione di Limitless TCG;
+ * - cinesi tradizionali: la scansione del sito ufficiale asia.pokemon-card.com;
  * - cinesi: l'immagine della stessa carta giapponese (stessa illustrazione,
  *   testo in giapponese);
  * - in mancanza d'altro: l'immagine di CardTrader, scaricata e servita dal
@@ -42,9 +44,14 @@ export function fallbackCardImage(
   appId: string,
   size: CardImageSize,
 ): string | null {
+  const { lang, id } = parseCatalogId(appId);
+  // La scansione ufficiale in cinese vince su CardTrader e sulla gemella giapponese.
+  if (lang === 'zh-tw') {
+    const official = taiwanOfficialImage(id);
+    if (official) return official;
+  }
   const downloaded = cardtraderImage(appId, size);
   if (downloaded) return downloaded;
-  const { lang, id } = parseCatalogId(appId);
   if (lang === 'en') return englishFallback(id, size);
   if (lang === 'it') return italianFallback(id, size);
 
@@ -151,6 +158,24 @@ function limitlessUrl(
 
 // Le tabelle elencano i numeri per espansione ("001 002 …"): insiemi costruiti al primo uso.
 const lookups = new WeakMap<object, Map<string, Set<string>>>();
+const ASIA_TW_IMAGES = 'https://asia.pokemon-card.com/tw/card-img/';
+let taiwanImages: Map<string, string> | null = null;
+
+/** Scansione ufficiale taiwanese di una carta che TCGdex ha senza immagine. */
+function taiwanOfficialImage(id: string): string | null {
+  if (!taiwanImages) {
+    taiwanImages = new Map();
+    for (const [setId, entries] of Object.entries(ZH_TW_OFFICIAL_IMAGES)) {
+      for (const entry of entries.split(' ')) {
+        const colon = entry.indexOf(':');
+        taiwanImages.set(`${setId}-${entry.slice(0, colon)}`, entry.slice(colon + 1));
+      }
+    }
+  }
+  const file = taiwanImages.get(id);
+  return file ? `${ASIA_TW_IMAGES}${file}` : null;
+}
+
 function listed(
   table: Readonly<Record<string, string>>,
   setId: string,

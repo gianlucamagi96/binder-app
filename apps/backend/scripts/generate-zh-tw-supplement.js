@@ -22,6 +22,9 @@
  *   codice e numero (il cinese tradizionale segue la numerazione giapponese),
  *   se nell'espansione i nomi già noti dal dizionario coincidono.
  * - Immagini: quelle del sito ufficiale. Il sito non indica la rarità.
+ * - Le carte che TCGdex ha senza immagine prendono quella ufficiale con lo
+ *   stesso numero, se anche il nome coincide: vanno in
+ *   src/catalog/zh-tw-official-images.data.ts.
  */
 const os = require('os');
 const path = require('path');
@@ -43,6 +46,7 @@ const {
 } = require('./supplement-common');
 
 const OUT = path.join(__dirname, '..', 'src', 'catalog', 'zh-tw-supplement.data.ts');
+const IMAGES_OUT = path.join(__dirname, '..', 'src', 'catalog', 'zh-tw-official-images.data.ts');
 const REPO = 'https://github.com/type-null/PTCG-database.git';
 const TN_DIR = process.env.TYPE_NULL_DIR || path.join(os.tmpdir(), 'binder-type-null');
 const IMAGES = 'https://asia.pokemon-card.com/tw/card-img/';
@@ -148,6 +152,45 @@ async function main() {
       unmatched.push(group);
     }
   }
+
+  // Carte di TCGdex senza immagine: quella ufficiale, se numero e nome coincidono.
+  const officialImages = {};
+  let imaged = 0;
+  let mismatched = 0;
+  for (const [id, target] of targets) {
+    const official = new Map();
+    for (const group of target.groups) {
+      for (const card of group.cards) if (!official.has(numberKey(card.localId))) official.set(numberKey(card.localId), card);
+    }
+    const entries = [];
+    for (const card of target.tcgdex.cards) {
+      if (card.image) continue;
+      const match = official.get(numberKey(card.localId));
+      if (!match?.image) continue;
+      if (sameName(match.name) !== sameName(card.name)) {
+        mismatched++;
+        continue;
+      }
+      entries.push(`${card.localId}:${match.image}`);
+    }
+    if (entries.length) {
+      officialImages[id] = entries.join(' ');
+      imaged += entries.length;
+    }
+  }
+  console.log(`Carte TCGdex senza immagine completate dal sito ufficiale: ${imaged} (nome diverso, saltate: ${mismatched})`);
+  fs.writeFileSync(
+    IMAGES_OUT,
+    [
+      '// File generato da scripts/generate-zh-tw-supplement.js: non modificarlo a mano.',
+      '// Carte in cinese tradizionale che TCGdex ha senza immagine: l\'immagine del sito',
+      '// ufficiale asia.pokemon-card.com/tw (numero:file), tramite',
+      '// github.com/type-null/PTCG-database (MIT), solo se il nome coincide.',
+      '',
+      `export const ZH_TW_OFFICIAL_IMAGES: Readonly<Record<string, string>> = ${JSON.stringify(officialImages, null, 2)};`,
+      '',
+    ].join('\n'),
+  );
 
   const output = [];
   let added = 0;
