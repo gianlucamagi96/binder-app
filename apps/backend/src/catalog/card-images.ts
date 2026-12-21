@@ -8,6 +8,7 @@ import { CARDTRADER_IMAGES } from './cardtrader-images.data';
 import { parseCatalogId } from './catalog-language';
 import { FALLBACK_CARD_IMAGES } from './fallback-images.data';
 import { EN_SERIES, IT_FROM_EN_TCGDEX } from './italian-fallbacks.data';
+import { POKECOTTAGE_IMAGES } from './pokecottage-images.data';
 import { ZH_TW_OFFICIAL_IMAGES } from './zh-tw-official-images.data';
 
 export type CardImageSize = 'low' | 'high';
@@ -21,7 +22,7 @@ export type CardImageSize = 'low' | 'high';
  * - giapponesi: la scansione di Limitless TCG;
  * - cinesi tradizionali: la scansione del sito ufficiale asia.pokemon-card.com;
  * - cinesi: l'immagine della stessa carta giapponese (stessa illustrazione,
- *   testo in giapponese);
+ *   testo in giapponese); per le Gem Pack, la scansione cinese di PokéCottage;
  * - in mancanza d'altro: l'immagine di CardTrader, scaricata e servita dal
  *   frontend (/card-images/…).
  * `appId` è l'id dell'app ("ja:…", "zh-tw:…" per i cataloghi asiatici).
@@ -174,6 +175,40 @@ function taiwanOfficialImage(id: string): string | null {
   }
   const file = taiwanImages.get(id);
   return file ? `${ASIA_TW_IMAGES}${file}` : null;
+}
+
+// Scansioni cinesi di PokéCottage (pokecottage.com) per le carte in cinese
+// semplificato senza immagine (Gem Pack, Collect 151). Solo indirizzi: il sito
+// permette l'uso personale ma vieta copie e ridistribuzione, quindi le carica il
+// browser dalle sue CDN. Da togliere se l'app diventa pubblica o commerciale.
+// "M…": immagini delle guide ai master set, in due misure; "S…": Squarespace, una sola.
+const POKECOTTAGE_MASTERSETS = 'https://pokecottagecdn.com/mastersets/images/cards/';
+const POKECOTTAGE_SQUARESPACE = 'https://images.squarespace-cdn.com/content/';
+let pokecottageImages: Map<string, string> | null = null;
+
+/** Scansione cinese di PokéCottage di una carta del catalogo semplificato ("CBB1C-0107"). */
+export function pokecottageImage(
+  appId: string,
+  size: CardImageSize,
+): string | null {
+  const { lang, id } = parseCatalogId(appId);
+  if (lang !== 'zh-cn') return null;
+  if (!pokecottageImages) {
+    pokecottageImages = new Map();
+    for (const [setId, entries] of Object.entries(POKECOTTAGE_IMAGES)) {
+      for (const entry of entries.split(' ')) {
+        const colon = entry.indexOf(':');
+        pokecottageImages.set(`${setId}-${entry.slice(0, colon)}`, entry.slice(colon + 1));
+      }
+    }
+  }
+  const image = pokecottageImages.get(id);
+  if (!image) return null;
+  const rest = image.slice(1);
+  if (image[0] === 'M') {
+    return `${POKECOTTAGE_MASTERSETS}${rest}__${size === 'low' ? 'thumb' : 'large'}.webp`;
+  }
+  return `${POKECOTTAGE_SQUARESPACE}${rest}`;
 }
 
 function listed(

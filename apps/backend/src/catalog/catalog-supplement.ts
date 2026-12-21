@@ -4,7 +4,7 @@
 // il suo catalogo è tutto qui. Gli id seguono lo schema TCGdex
 // ("<espansione>-<numero>"), così binder, wishlist e collezione li trattano
 // come le altre carte.
-import { cardtraderImage, fallbackCardImage } from './card-images';
+import { cardtraderImage, fallbackCardImage, pokecottageImage } from './card-images';
 import type { CatalogLanguage } from './catalog-language';
 import { JA_SUPPLEMENT_SETS } from './ja-supplement.data';
 import type { SupplementSetRow } from './supplement-row';
@@ -87,7 +87,8 @@ function imageOf(
   return { low: url, high: url };
 }
 
-// Senza immagine nel supplemento: quella scaricata da CardTrader, se c'è.
+// Senza immagine nel supplemento: quella scaricata da CardTrader, se c'è;
+// altrimenti, per il cinese semplificato, la scansione di PokéCottage.
 function withDownloaded(
   image: SupplementCard['image'],
   lang: CatalogLanguage,
@@ -95,9 +96,11 @@ function withDownloaded(
 ): SupplementCard['image'] {
   if (image.low) return image;
   const appId = `${lang}:${cardId}`;
+  const downloaded = cardtraderImage(appId, 'low');
+  if (downloaded) return { low: downloaded, high: cardtraderImage(appId, 'high') };
   return {
-    low: cardtraderImage(appId, 'low'),
-    high: cardtraderImage(appId, 'high'),
+    low: pokecottageImage(appId, 'low'),
+    high: pokecottageImage(appId, 'high'),
   };
 }
 

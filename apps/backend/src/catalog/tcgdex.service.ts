@@ -329,7 +329,7 @@ export class TcgdexService {
       return this.localizeExpansionDetail(this.supplementExpansionDetail(supplement, lang), lang);
     }
     if (!isTcgdexLanguage(lang)) throw new NotFoundException('Espansione non trovata');
-    const cacheKey = languageCacheKey(`catalog:expansion:detail:v7:${setId}`, lang);
+    const cacheKey = languageCacheKey(`catalog:expansion:detail:v8:${setId}`, lang);
     const cached = await this.redis.getJSON<ExpansionDetailDto>(cacheKey);
     if (cached) {
       return this.localizeExpansionDetail(this.withSupplementCards(cached, supplement, lang), lang);
@@ -495,7 +495,7 @@ export class TcgdexService {
       );
     }
     if (!isTcgdexLanguage(ref.lang)) return null;
-    const cacheKey = `catalog:card:v7:${appId}`;
+    const cacheKey = `catalog:card:v8:${appId}`;
     const cached = await this.redis.getJSON<FeaturedCardDto>(cacheKey);
     if (cached) {
       return localizeCard(cached, ref.lang);
@@ -782,7 +782,7 @@ export class TcgdexService {
       return this.searchLocalizedCards(normalized, limit, page, lang);
     }
     return this.runCardSearch(
-      languageCacheKey(`catalog:cards:search:v4:${normalized}:${page}:${limit}`, lang),
+      languageCacheKey(`catalog:cards:search:v5:${normalized}:${page}:${limit}`, lang),
       new Query().like('name', normalized).paginate(page, limit),
       page,
       limit,
@@ -800,7 +800,7 @@ export class TcgdexService {
     page: number,
     lang: TcgdexLanguage,
   ): Promise<PaginatedCardSearchDto> {
-    const cacheKey = `catalog:cards:search:${lang}:v7:${normalized}:${page}:${limit}`;
+    const cacheKey = `catalog:cards:search:${lang}:v8:${normalized}:${page}:${limit}`;
     if (isCjkQuery(normalized)) {
       return this.runCardSearch(
         cacheKey,
@@ -846,7 +846,7 @@ export class TcgdexService {
     normalized: string,
     lang: TcgdexLanguage,
   ): Promise<{ id: string; name: string; image: string | null }[]> {
-    const cacheKey = `catalog:cards:search:${lang}:species:v6:${normalized}`;
+    const cacheKey = `catalog:cards:search:${lang}:species:v7:${normalized}`;
     const cached =
       await this.redis.getJSON<{ id: string; name: string; image: string | null }[]>(cacheKey);
     if (cached) {
