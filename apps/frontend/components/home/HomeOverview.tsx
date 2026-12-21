@@ -8,6 +8,7 @@ import { euro, fetchCollectionSummary, type CollectionSummary } from "@/lib/coll
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { showImageFallback } from "@/lib/card-display";
 
 type Overview = { summary: CollectionSummary; binders: BinderListItem[] };
 
@@ -153,7 +154,7 @@ export function HomeOverview() {
                     <span className="relative flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-sunken">
                       {goal.cover ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={goal.cover} alt="" loading="lazy" className="h-full w-full object-contain" />
+                        <img src={goal.cover} alt="" onError={showImageFallback} loading="lazy" className="h-full w-full object-contain" />
                       ) : (
                         <BookOpen className="h-4 w-4 text-foreground-muted" aria-hidden />
                       )}

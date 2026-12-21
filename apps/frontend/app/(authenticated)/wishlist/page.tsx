@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/Badge";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Panel } from "@/components/ui/Panel";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { showImageFallback } from "@/lib/card-display";
 
 type State =
   | { status: "loading" }
@@ -179,6 +180,7 @@ export default function WishlistsPage() {
                       key={`${wishlist.id}-${i}`}
                       src={src}
                       alt=""
+                      onError={showImageFallback}
                       loading="lazy"
                       decoding="async"
                       className="card-radius aspect-[5/7] w-full object-cover shadow-card transition-transform duration-200 group-hover:-translate-y-0.5"

@@ -59,6 +59,24 @@ describe('cardImageUrl', () => {
     );
   });
 
+  it('le carte italiane senza scansione TCGdex usano PokiFrame, con la carta inglese come ripiego', () => {
+    expect(cardImageUrl('it:sv03.5-025', 'https://assets.tcgdex.net/it/sv/sv03.5/025', 'low')).toBe(
+      'https://assets.tcgdex.net/it/sv/sv03.5/025/low.webp',
+    );
+    const fallback = (url: string | null) =>
+      decodeURIComponent(/#fallback=(.+)$/.exec(url ?? '')?.[1] ?? '');
+    const base = cardImageUrl('it:base1-4', null, 'high');
+    expect(base?.startsWith('https://cards.happread.com/it/base1-4.webp#fallback=')).toBe(true);
+    expect(fallback(base)).toBe('https://assets.tcgdex.net/en/base/base1/4/high.webp');
+    // Senza scansione inglese su TCGdex: le alternative delle carte inglesi.
+    expect(fallback(cardImageUrl('it:swsh4.5sv-SV001', null, 'low'))).toBe(
+      'https://images.pokemontcg.io/swsh45sv/SV001.png',
+    );
+    expect(fallback(cardImageUrl('it:tk-xy-w-1', null, 'low'))).toBe(
+      '/card-images/en/tk-xy-w/1/low.webp',
+    );
+  });
+
   it('per scrydex la versione grande è /large', () => {
     const [id, small] =
       Object.entries(FALLBACK_CARD_IMAGES).find(([, url]) =>

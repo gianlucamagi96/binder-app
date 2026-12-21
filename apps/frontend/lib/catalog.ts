@@ -1,13 +1,14 @@
 import { API_URL } from "@/lib/auth";
 
 /**
- * Lingua del catalogo. Gli id delle carte e delle espansioni giapponesi e
- * cinesi hanno un prefisso ("ja:SV2a-025", "zh-tw:S8b-001",
- * "zh-cn:CSV10.5C-001"), quelli inglesi sono gli id TCGdex: binder, wishlist
- * e prezzi li accettano così come sono. "zh-tw" è il cinese tradizionale
- * (Taiwan e Hong Kong), "zh-cn" il semplificato (Cina continentale).
+ * Lingua del catalogo. Gli id delle carte e delle espansioni italiane,
+ * giapponesi e cinesi hanno un prefisso ("it:sv03.5-025", "ja:SV2a-025",
+ * "zh-tw:S8b-001", "zh-cn:CSV10.5C-001"), quelli inglesi sono gli id TCGdex:
+ * binder, wishlist e prezzi li accettano così come sono. L'italiano ha le
+ * stesse espansioni dell'inglese; "zh-tw" è il cinese tradizionale (Taiwan e
+ * Hong Kong), "zh-cn" il semplificato (Cina continentale).
  */
-export const CATALOG_LANGUAGES = ["en", "ja", "zh-tw", "zh-cn"] as const;
+export const CATALOG_LANGUAGES = ["en", "it", "ja", "zh-tw", "zh-cn"] as const;
 export type CatalogLanguage = (typeof CATALOG_LANGUAGES)[number];
 
 type CatalogLanguageInfo = {
@@ -15,15 +16,19 @@ type CatalogLanguageInfo = {
   code: string;
   /** Etichetta breve sulle carte (assente per l'inglese). */
   badge: string | null;
-  /** "giapponese", "cinese tradizionale": per espansioni, carte, edizioni. */
+  /** "giapponese", "italiana": per carte ed edizioni (femminile). */
   adjective: string;
   adjectivePlural: string;
+  /** Nome della lingua: "il nome in italiano", "nome giapponese". */
+  languageName: string;
   /** Nome della lingua nelle schede su smartphone. */
   tabLabel: string;
   /** Lingua della carta (attributo dello slot) preimpostata. */
-  cardLanguage: "JA" | "ZH" | null;
-  /** Esempio di nome nella scrittura originale, per i suggerimenti di ricerca. */
+  cardLanguage: "IT" | "JA" | "ZH" | null;
+  /** Esempio di nome nella lingua del catalogo, per i suggerimenti di ricerca. */
   nativeExample: string | null;
+  /** Esempio di nome inglese che trova le stesse carte. */
+  englishExample: string;
 };
 
 export const CATALOG_LANGUAGE_INFO: Record<CatalogLanguage, CatalogLanguageInfo> = {
@@ -32,40 +37,59 @@ export const CATALOG_LANGUAGE_INFO: Record<CatalogLanguage, CatalogLanguageInfo>
     badge: null,
     adjective: "inglese",
     adjectivePlural: "inglesi",
+    languageName: "inglese",
     tabLabel: "Inglese",
     cardLanguage: null,
     nativeExample: null,
+    englishExample: "Pikachu, Iono",
+  },
+  it: {
+    code: "IT",
+    badge: "IT",
+    adjective: "italiana",
+    adjectivePlural: "italiane",
+    languageName: "italiano",
+    tabLabel: "Italiano",
+    cardLanguage: "IT",
+    nativeExample: "Ricerca Accademica",
+    englishExample: "Professor's Research",
   },
   ja: {
     code: "JA",
     badge: "JP",
     adjective: "giapponese",
     adjectivePlural: "giapponesi",
+    languageName: "giapponese",
     tabLabel: "Giapponese",
     cardLanguage: "JA",
     nativeExample: "ピカチュウ",
+    englishExample: "Pikachu, Iono",
   },
   "zh-tw": {
     code: "TC",
     badge: "TC",
     adjective: "cinese tradizionale",
     adjectivePlural: "cinesi tradizionali",
+    languageName: "cinese tradizionale",
     tabLabel: "Cinese T",
     cardLanguage: "ZH",
     nativeExample: "皮卡丘",
+    englishExample: "Pikachu, Iono",
   },
   "zh-cn": {
     code: "SC",
     badge: "SC",
     adjective: "cinese semplificato",
     adjectivePlural: "cinesi semplificate",
+    languageName: "cinese semplificato",
     tabLabel: "Cinese S",
     cardLanguage: "ZH",
     nativeExample: "皮卡丘",
+    englishExample: "Pikachu, Iono",
   },
 };
 
-/** Opzioni per i selettori di lingua del catalogo (EN · JA · TC · SC). */
+/** Opzioni per i selettori di lingua del catalogo (EN · IT · JA · TC · SC). */
 export const CATALOG_LANGUAGE_OPTIONS = CATALOG_LANGUAGES.map((value) => ({
   value,
   label: CATALOG_LANGUAGE_INFO[value].code,
@@ -80,7 +104,10 @@ export function parseCatalogLanguage(value: string | null | undefined): CatalogL
   return isCatalogLanguage(value) ? value : "en";
 }
 
-/** Nome da mostrare: quello inglese, se una carta o un'espansione asiatica lo ha. */
+/**
+ * Nome da mostrare: quello inglese, se una carta o un'espansione asiatica lo
+ * ha (le italiane non ne hanno: si mostrano col nome italiano).
+ */
 export function displayName(item: { name: string; nameEn?: string }): string {
   return item.nameEn ?? item.name;
 }
@@ -88,6 +115,7 @@ export function displayName(item: { name: string; nameEn?: string }): string {
 /** Attributo `lang` HTML per i nomi originali di ogni catalogo. */
 export const CATALOG_HTML_LANG: Record<CatalogLanguage, string> = {
   en: "en",
+  it: "it",
   ja: "ja",
   "zh-tw": "zh-Hant",
   "zh-cn": "zh-Hans",

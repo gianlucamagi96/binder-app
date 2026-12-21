@@ -13,6 +13,7 @@ import {
 } from "@/lib/prices";
 import { usePersistentChoice } from "@/hooks/usePersistentChoice";
 import { LANGUAGE_OPTIONS, VARIANT_OPTIONS } from "@/lib/card-attributes";
+import { catalogLanguageOf } from "@/lib/catalog";
 import { Select } from "@/components/ui/Select";
 import { dollar, euro } from "@/lib/collection";
 
@@ -96,14 +97,17 @@ export function CardPricesSection({
   filters: PriceFilters;
   onFiltersChange: (filters: PriceFilters) => void;
   /**
-   * Carta del catalogo giapponese o cinese ("giapponese", "cinese"): i prezzi
-   * sono già quelli di quell'edizione.
+   * Carta del catalogo italiano, giapponese o cinese ("italiana",
+   * "giapponese"…): eBay e CardTrader cercano solo quell'edizione.
    */
   edition?: string | null;
 }) {
-  // Per le carte giapponesi e cinesi la lingua non è un filtro: il backend
-  // cerca solo inserzioni in quella lingua e Cardmarket quota quel prodotto.
+  // Per le carte italiane, giapponesi e cinesi la lingua non è un filtro: il
+  // backend cerca solo inserzioni in quella lingua. Cardmarket quota il
+  // prodotto giapponese o cinese, ma per l'italiano il prodotto è quello
+  // internazionale, con tutte le lingue insieme.
   const language = edition ? "" : filters.language;
+  const sharedProduct = catalogLanguageOf(cardId) === "it";
   const { variant } = filters;
   const visibleFilters = edition ? FILTERS.filter((filter) => filter.key !== "language") : FILTERS;
   const key = `${cardId}:${language}:${variant}`;
@@ -179,7 +183,11 @@ export function CardPricesSection({
           <Source
             title={variant === "reverse" ? "Cardmarket · reverse" : "Cardmarket"}
             note={[
-              edition ? `Edizione ${edition}` : language && "Tutte le lingue",
+              sharedProduct
+                ? "Tutte le lingue"
+                : edition
+                  ? `Edizione ${edition}`
+                  : language && "Tutte le lingue",
               updated(prices.cardmarket?.updatedAt ?? null),
             ]
               .filter(Boolean)
@@ -199,7 +207,10 @@ export function CardPricesSection({
 
           <Source
             title="TCGplayer"
-            note={[language && "Mercato USA, non filtrato per lingua", updated(prices.tcgplayer?.updatedAt ?? null)]
+            note={[
+              (language || sharedProduct) && "Mercato USA, non filtrato per lingua",
+              updated(prices.tcgplayer?.updatedAt ?? null),
+            ]
               .filter(Boolean)
               .join(" · ")}
           >

@@ -1,8 +1,10 @@
 // Logo di un'espansione quando TCGdex non lo ha (vedi
-// scripts/generate-set-logos.js). Le espansioni cinesi non hanno una fonte di
-// loghi: usano quello della stessa espansione giapponese.
+// scripts/generate-set-logos.js). Le espansioni italiane usano quello della
+// stessa espansione inglese; quelle cinesi, che non hanno una fonte di loghi,
+// quello della stessa espansione giapponese.
 import type { CatalogLanguage } from './catalog-language';
 import { supplementSet } from './catalog-supplement';
+import { IT_SET_LOGOS } from './italian-fallbacks.data';
 import { SET_LOGOS } from './set-logos.data';
 
 let japaneseByCode: Map<string, string> | null = null;
@@ -21,6 +23,7 @@ function japaneseLogo(setId: string): string | undefined {
 /** Logo da usare quando TCGdex non ne dà uno; null se non c'è. */
 export function setLogo(lang: CatalogLanguage, setId: string): string | null {
   if (lang === 'en' || lang === 'ja') return SET_LOGOS[`${lang}:${setId}`] ?? null;
+  if (lang === 'it') return IT_SET_LOGOS[setId] ?? SET_LOGOS[`en:${setId}`] ?? null;
   if (lang === 'zh-tw') return japaneseLogo(setId) ?? null;
   const twin = supplementSet(lang, setId)?.japaneseTwin;
   return twin ? (japaneseLogo(twin) ?? null) : null;

@@ -1,8 +1,9 @@
 // Lingue del catalogo consultabili dall'app. L'inglese resta il default;
-// giapponese, cinese tradizionale (Taiwan e Hong Kong) e cinese semplificato
-// (Cina continentale) hanno espansioni proprie, con nomi solo nella loro
-// lingua. Il cinese semplificato non è su TCGdex: il catalogo è locale.
-export const CATALOG_LANGUAGES = ['en', 'ja', 'zh-tw', 'zh-cn'] as const;
+// l'italiano ha le stesse espansioni e gli stessi numeri dell'inglese, con i
+// nomi italiani; giapponese, cinese tradizionale (Taiwan e Hong Kong) e cinese
+// semplificato (Cina continentale) hanno espansioni proprie, con nomi solo
+// nella loro lingua. Il cinese semplificato non è su TCGdex: il catalogo è locale.
+export const CATALOG_LANGUAGES = ['en', 'it', 'ja', 'zh-tw', 'zh-cn'] as const;
 export type CatalogLanguage = (typeof CATALOG_LANGUAGES)[number];
 
 /** Lingue servite da TCGdex. */
@@ -11,9 +12,19 @@ export function isTcgdexLanguage(lang: CatalogLanguage): lang is TcgdexLanguage 
   return lang !== 'zh-cn';
 }
 
+/**
+ * Cataloghi con le stesse espansioni e gli stessi id di TCGdex in inglese
+ * (inglese e italiano): ne condividono le esclusioni (Pocket) e, dove manca,
+ * l'immagine.
+ */
+export function isInternationalLanguage(lang: CatalogLanguage): lang is 'en' | 'it' {
+  return lang === 'en' || lang === 'it';
+}
+
 /** Lingua della carta (attributo dello slot) per le carte di ogni catalogo. */
 export const CARD_LANGUAGE_OF_CATALOG = {
   en: null,
+  it: 'IT',
   ja: 'JA',
   'zh-tw': 'ZH',
   'zh-cn': 'ZH',
@@ -67,10 +78,10 @@ export function imagesFirst<T extends { image?: string | null }>(cards: T[]): T[
 
 // Id usati dall'app per carte ed espansioni. L'inglese usa l'id TCGdex così
 // com'è (i dati salvati finora restano validi); le altre lingue hanno un
-// prefisso, per esempio "ja:SV2a-025", "ja:SV2a", "zh-tw:S8b-001" o
-// "zh-cn:CSV10.5C-001". Gli id TCGdex non contengono ":", quindi non ci sono
-// ambiguità.
-const QUALIFIED_ID = /^(ja|zh-tw|zh-cn):(.+)$/;
+// prefisso, per esempio "it:sv03.5-025", "ja:SV2a-025", "ja:SV2a",
+// "zh-tw:S8b-001" o "zh-cn:CSV10.5C-001". Gli id TCGdex non contengono ":",
+// quindi non ci sono ambiguità.
+const QUALIFIED_ID = /^(it|ja|zh-tw|zh-cn):(.+)$/;
 
 export type CatalogRef = { lang: CatalogLanguage; id: string };
 

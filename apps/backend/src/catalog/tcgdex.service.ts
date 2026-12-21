@@ -43,6 +43,7 @@ import {
   imagesFirst,
   isPromoSet,
   isCjkQuery,
+  isInternationalLanguage,
   isTcgdexLanguage,
   languageCacheKey,
   parseCatalogId,
@@ -205,6 +206,7 @@ export class TcgdexService {
   private readonly logger = new Logger(TcgdexService.name);
   private readonly clients: Record<TcgdexLanguage, TCGdex> = {
     en: new TCGdex('en'),
+    it: new TCGdex('it'),
     ja: new TCGdex('ja'),
     'zh-tw': new TCGdex('zh-tw'),
   };
@@ -437,7 +439,9 @@ export class TcgdexService {
   }
 
   async isExcludedCard(cardId: string): Promise<boolean> {
-    return isCardInSets(cardId, await this.getExcludedSetIds());
+    const ref = parseCatalogId(cardId);
+    if (!isInternationalLanguage(ref.lang)) return false;
+    return isCardInSets(ref.id, await this.getExcludedSetIds());
   }
 
   private async withoutExcludedCards<T extends { id: string }>(cards: T[]): Promise<T[]> {
@@ -494,7 +498,7 @@ export class TcgdexService {
   // le carte tornano con id dell'app nella stessa lingua.
   async getExpansionSummary(expansionId: string): Promise<ExpansionSummaryDto | null> {
     const ref = parseCatalogId(expansionId);
-    if (ref.lang === 'en' && (await this.getExcludedSetIds()).includes(ref.id)) {
+    if (isInternationalLanguage(ref.lang) && (await this.getExcludedSetIds()).includes(ref.id)) {
       return null;
     }
     const supplement = supplementSet(ref.lang, ref.id);
@@ -564,9 +568,10 @@ export class TcgdexService {
     const normalized = normalizeSearchText(query);
     try {
       const index = await this.getCardIndex(lang);
-      // Il cinese semplificato ha già il nome inglese di ogni carta nell'indice.
+      // Il cinese semplificato ha già il nome inglese di ogni carta nell'indice,
+      // l'italiano quello della stessa carta inglese.
       const preMatched =
-        lang !== 'en' && isTcgdexLanguage(lang) && !isCjkQuery(normalized)
+        !isInternationalLanguage(lang) && isTcgdexLanguage(lang) && !isCjkQuery(normalized)
           ? await this.speciesMatches(index, normalized, lang)
           : undefined;
       const result = searchCardIndex(index, normalized, { ...options, preMatched });
@@ -634,11 +639,23 @@ export class TcgdexService {
   // più le espansioni già in cache.
   private async buildCardIndexFor(lang: CatalogLanguage): Promise<CardIndex> {
     const started = Date.now();
-    const [cards, expansions, excludedSetIds] = await Promise.all([
+    const [cards, expansions, excludedSetIds, english] = await Promise.all([
       isTcgdexLanguage(lang) ? this.clients[lang].card.list() : Promise.resolve([]),
       this.getCatalogExpansions(lang),
-      lang === 'en' ? this.getExcludedSetIds() : Promise.resolve([]),
+      isInternationalLanguage(lang) ? this.getExcludedSetIds() : Promise.resolve([]),
+      lang === 'it' ? this.getCardIndex('en') : Promise.resolve(null),
     ]);
+    // Le carte italiane si trovano anche con il nome inglese della stessa carta
+    // (stesso id), le espansioni con quello dell'espansione inglese.
+    const englishNames = new Map(english?.cards.map((card) => [card.id, card.name]));
+    const englishAlias = (id: string, name: string) => {
+      const alias = englishNames.get(id);
+      return alias && alias !== name ? alias : null;
+    };
+    const setAlias = (id: string, name: string) => {
+      const alias = english?.sets.get(id)?.set.name;
+      return alias && alias !== name ? alias : null;
+    };
     const index = buildCardIndex(
       cards.map((card) => ({
         id: card.id,
@@ -646,7 +663,10 @@ export class TcgdexService {
         name: card.name,
         image: card.image ?? null,
         // Le carte giapponesi e cinesi si trovano anche con il nome inglese.
-        alias: englishSearchAlias(card.name, lang) ?? null,
+        alias:
+          lang === 'it'
+            ? englishAlias(card.id, card.name)
+            : (englishSearchAlias(card.name, lang) ?? null),
       })).concat(
         supplementSets(lang).flatMap((set) =>
           set.cards.map((card) => ({
@@ -662,7 +682,10 @@ export class TcgdexService {
       expansions.map((expansion) => ({
         id: expansion.id,
         name: expansion.name,
-        alias: englishSetName(expansion.id, lang) ?? null,
+        alias:
+          lang === 'it'
+            ? setAlias(expansion.id, expansion.name)
+            : (englishSetName(expansion.id, lang) ?? null),
         releaseDate: expansion.releaseDate ?? '',
         official: expansion.cardCount.official || null,
         abbreviation: expansion.abbreviation ?? null,
@@ -684,14 +707,15 @@ export class TcgdexService {
     lang: CatalogLanguage,
   ): Promise<PaginatedCardSearchDto> {
     if (!isTcgdexLanguage(lang)) return { items: [], page, hasMore: false };
-    if (lang !== 'en') {
+    if (!isInternationalLanguage(lang)) {
       return this.searchLocalizedCards(normalized, limit, page, lang);
     }
     return this.runCardSearch(
-      `catalog:cards:search:v3:${normalized}:${page}:${limit}`,
+      languageCacheKey(`catalog:cards:search:v3:${normalized}:${page}:${limit}`, lang),
       new Query().like('name', normalized).paginate(page, limit),
       page,
       limit,
+      lang,
     );
   }
 
@@ -956,7 +980,9 @@ export class TcgdexService {
     }
 
     const results = await this.clients[lang].card.list(searchQuery);
-    const kept = lang === 'en' ? await this.withoutExcludedCards(results) : results;
+    const kept = isInternationalLanguage(lang)
+      ? await this.withoutExcludedCards(results)
+      : results;
 
     const items = await Promise.all(
       kept.map(async (card) => {

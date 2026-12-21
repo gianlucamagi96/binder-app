@@ -3,6 +3,7 @@ import {
   distinctDexIds,
   imagesFirst,
   isCjkQuery,
+  isInternationalLanguage,
   languageCacheKey,
   listingNameForAsianCard,
   parseCatalogId,
@@ -52,11 +53,22 @@ describe('catalog-language', () => {
     expect(qualifyCatalogId('S8b-001', 'zh-tw')).toBe('zh-tw:S8b-001');
     expect(parseCatalogId('zh-tw:S8b-001')).toEqual({ lang: 'zh-tw', id: 'S8b-001' });
     expect(parseCatalogId('zh-tw:SV-P-001')).toEqual({ lang: 'zh-tw', id: 'SV-P-001' });
+    expect(qualifyCatalogId('sv03.5-025', 'it')).toBe('it:sv03.5-025');
+    expect(parseCatalogId('it:sv03.5-025')).toEqual({ lang: 'it', id: 'sv03.5-025' });
+    expect(parseCatalogId('it:sv03.5')).toEqual({ lang: 'it', id: 'sv03.5' });
+  });
+
+  it("tratta l'italiano come l'inglese per espansioni ed esclusioni", () => {
+    expect(isInternationalLanguage('en')).toBe(true);
+    expect(isInternationalLanguage('it')).toBe(true);
+    expect(isInternationalLanguage('ja')).toBe(false);
+    expect(isInternationalLanguage('zh-cn')).toBe(false);
   });
 
   it("costruisce l'indirizzo TCGdex nella lingua della carta", () => {
     expect(tcgdexCardUrl('sv03.5-025')).toBe('https://api.tcgdex.net/v2/en/cards/sv03.5-025');
     expect(tcgdexCardUrl('ja:SV2a-025')).toBe('https://api.tcgdex.net/v2/ja/cards/SV2a-025');
+    expect(tcgdexCardUrl('it:sv03.5-025')).toBe('https://api.tcgdex.net/v2/it/cards/sv03.5-025');
     expect(tcgdexCardUrl('zh-tw:S8b-001')).toBe('https://api.tcgdex.net/v2/zh-tw/cards/S8b-001');
   });
 

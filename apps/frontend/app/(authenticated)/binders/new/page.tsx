@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { TcgGameIcon } from "@/components/TcgGameIcon";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { showImageFallback } from "@/lib/card-display";
 
 const TYPE_OPTIONS: { value: BinderType; label: string; description: string }[] = [
   {
@@ -361,7 +362,7 @@ export default function NewBinderPage() {
                 <div className="flex aspect-[5/7] items-center justify-center overflow-hidden rounded-[var(--radius-sm)] border border-border bg-background">
                   {card.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={card.image} alt="" className="h-full w-full object-contain" />
+                    <img src={card.image} alt="" onError={showImageFallback} className="h-full w-full object-contain" />
                   ) : (
                     <span className="px-1 text-center text-[10px] text-foreground-muted">{displayName(card)}</span>
                   )}
@@ -497,7 +498,7 @@ export default function NewBinderPage() {
               {!visibleExpansionsLoading && visibleExpansions.length > 0 && (
                 <div className="flex max-h-[26rem] flex-col gap-0.5 overflow-y-auto rounded-[var(--radius-md)] border border-border bg-background p-1.5">
                   {visibleExpansions.map((expansion) => {
-                    // Le espansioni giapponesi e cinesi si salvano con il prefisso ("ja:", "zh-tw:", "zh-cn:").
+                    // Le espansioni non inglesi si salvano con il prefisso ("it:", "ja:", "zh-tw:", "zh-cn:").
                     const id = qualifyExpansionId(expansion.id, expansionLang);
                     const checked = selectedExpansions.includes(id);
                     return (

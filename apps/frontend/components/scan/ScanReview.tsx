@@ -11,6 +11,7 @@ import { searchCatalogCards } from "@/lib/catalog";
 import type { BinderListItem } from "@/lib/binders";
 import type { WishlistSummary } from "@/lib/wishlist";
 import type { ScanBox, ScanCandidate } from "@/lib/scan/scan-api";
+import { showImageFallback } from "@/lib/card-display";
 
 export type ReviewDetection = {
   key: string;
@@ -434,7 +435,7 @@ function CardFace({
     >
       {image ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt={name} className="h-full w-full object-contain" />
+        <img src={image} alt={name} onError={showImageFallback} className="h-full w-full object-contain" />
       ) : (
         <span className="px-2 text-center text-[10px] text-foreground-muted">{name}</span>
       )}

@@ -5,6 +5,7 @@ import { SPRING } from "@/lib/motion";
 import type { BinderListItem } from "@/lib/binders";
 import { Badge } from "@/components/ui/Badge";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { showImageFallback } from "@/lib/card-display";
 
 const TYPE_LABELS: Record<BinderListItem["type"], string> = {
   GAME: "Gioco",
@@ -69,6 +70,7 @@ export function BinderTile({
             <img
               src={coverSrc}
               alt=""
+              onError={showImageFallback}
               aria-hidden
               loading="lazy"
               decoding="async"
@@ -78,6 +80,7 @@ export function BinderTile({
             <img
               src={coverSrc}
               alt=""
+              onError={showImageFallback}
               loading="lazy"
               decoding="async"
               className="relative h-full w-full object-contain px-4 py-3 drop-shadow-[0_12px_18px_rgba(0,0,0,0.55)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-1 group-hover:scale-[1.05] motion-reduce:transform-none"

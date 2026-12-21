@@ -7,6 +7,7 @@ import {
 import { CARDTRADER_IMAGES } from './cardtrader-images.data';
 import { parseCatalogId } from './catalog-language';
 import { FALLBACK_CARD_IMAGES } from './fallback-images.data';
+import { EN_SERIES, IT_FROM_EN_TCGDEX } from './italian-fallbacks.data';
 
 export type CardImageSize = 'low' | 'high';
 
@@ -14,6 +15,8 @@ export type CardImageSize = 'low' | 'high';
  * URL dell'immagine di una carta. Quella di TCGdex se c'è; altrimenti
  * un'alternativa verificata (vedi gli script in scripts/):
  * - inglesi: la stessa carta su pokemontcg.io o Limitless TCG;
+ * - italiane: la scansione italiana di PokiFrame, con la stessa carta in
+ *   inglese (stesso id) come ripiego;
  * - giapponesi: la scansione di Limitless TCG;
  * - cinesi: l'immagine della stessa carta giapponese (stessa illustrazione,
  *   testo in giapponese);
@@ -43,6 +46,7 @@ export function fallbackCardImage(
   if (downloaded) return downloaded;
   const { lang, id } = parseCatalogId(appId);
   if (lang === 'en') return englishFallback(id, size);
+  if (lang === 'it') return italianFallback(id, size);
 
   const dash = id.lastIndexOf('-');
   if (dash <= 0) return null;
@@ -87,6 +91,32 @@ function downloadedImage(
   size: CardImageSize,
 ): string {
   return `/card-images/${lang}/${encodeURIComponent(setId)}/${encodeURIComponent(localId)}/${size}.webp`;
+}
+
+// Stesso id in inglese: la scansione TCGdex inglese se c'è, altrimenti le
+// alternative delle carte inglesi.
+// Scansioni italiane di PokiFrame (pokiframe.com), con gli stessi id di
+// TCGdex. Le carica il browser solo quando la carta si vede: il sito ne
+// permette l'uso personale ma vieta di scaricarle in blocco, quindi niente
+// copie né verifiche preventive. Se una manca, il frontend passa all'immagine
+// nel frammento "#fallback=" (mai inviato al server): la stessa carta in inglese.
+const POKIFRAME_IT = 'https://cards.happread.com/it';
+
+function italianFallback(id: string, size: CardImageSize): string {
+  const scan = `${POKIFRAME_IT}/${encodeURIComponent(id)}.webp`;
+  const english = englishTwin(id, size);
+  return english ? `${scan}#fallback=${encodeURIComponent(english)}` : scan;
+}
+
+function englishTwin(id: string, size: CardImageSize): string | null {
+  const dash = id.lastIndexOf('-');
+  const setId = id.slice(0, dash);
+  const localId = id.slice(dash + 1);
+  const serie = EN_SERIES[setId];
+  if (dash > 0 && serie && listed(IT_FROM_EN_TCGDEX, setId, localId)) {
+    return `https://assets.tcgdex.net/en/${serie}/${setId}/${localId}/${size}.webp`;
+  }
+  return fallbackCardImage(id, size);
 }
 
 function englishFallback(id: string, size: CardImageSize): string | null {

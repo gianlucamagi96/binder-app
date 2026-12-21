@@ -3,6 +3,7 @@ import { BookOpen, Camera, ChartPie, Sparkles } from "lucide-react";
 import { API_URL } from "@/lib/auth";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/Button";
+import { showImageFallback } from "@/lib/card-display";
 
 type ShowcaseCard = { id: string; name: string; image: string | null };
 
@@ -147,6 +148,7 @@ function BinderShowcase({ cards }: { cards: ShowcaseCard[] }) {
                 <img
                   src={card.image!}
                   alt=""
+                  onError={showImageFallback}
                   decoding="async"
                   className="aspect-[5/7] w-full rounded-[0.4rem] object-cover"
                 />

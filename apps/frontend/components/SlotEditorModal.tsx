@@ -185,7 +185,7 @@ export function SlotEditorModal({ slot, onClose, onSave }: Props) {
                   data-autofocus
                   placeholder={
                     lang !== "en"
-                      ? `Nome ${CATALOG_LANGUAGE_INFO[lang].adjective} o inglese…`
+                      ? `Nome ${CATALOG_LANGUAGE_INFO[lang].languageName} o inglese…`
                       : "Cerca una carta per nome…"
                   }
                   value={query}

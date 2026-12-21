@@ -52,12 +52,16 @@ export class CardtraderService {
 
   async getPrices(cardId: string, requested: PriceFilters = {}): Promise<CardtraderPrices> {
     if (!this.client.configured) return empty('unavailable');
-    // Come per eBay: una carta giapponese o cinese conta solo in quella lingua.
-    const editionLanguage = CARD_LANGUAGE_OF_CATALOG[parseCatalogId(cardId).lang];
+    // Come per eBay: una carta italiana, giapponese o cinese conta solo in
+    // quella lingua.
+    const ref = parseCatalogId(cardId);
+    const editionLanguage = CARD_LANGUAGE_OF_CATALOG[ref.lang];
     const filters = editionLanguage ? { ...requested, language: editionLanguage } : requested;
 
     try {
-      const match = await this.blueprintFor(cardId);
+      // Su CardTrader una carta è la stessa in ogni lingua occidentale: quella
+      // italiana si abbina come la stessa carta inglese (stesso id TCGdex).
+      const match = await this.blueprintFor(ref.lang === 'it' ? ref.id : cardId);
       if (match.blueprintId === null) return empty('not_found');
       const listings = filterListings(await this.client.listings(match.blueprintId), filters);
       return {

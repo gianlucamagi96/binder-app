@@ -125,8 +125,9 @@ export default function CatalogoPage() {
     () => (owned.status === "ready" ? countBySet(owned.ids) : null),
     [owned.status, owned.ids],
   );
-  // Giapponese e cinese: niente carte in evidenza, ricerca anche per nome originale.
-  const isAsian = lang !== "en";
+  // Italiano, giapponese e cinese: niente carte in evidenza (sono del catalogo
+  // inglese), ricerca per nome nella lingua del catalogo o in inglese.
+  const isLocalized = lang !== "en";
   const langInfo = CATALOG_LANGUAGE_INFO[lang];
 
   const searchRef = useRef<HTMLInputElement>(null);
@@ -184,7 +185,7 @@ export default function CatalogoPage() {
 
   // Le carte in evidenza vengono dal catalogo inglese.
   useEffect(() => {
-    if (isSearching || isAsian) return;
+    if (isSearching || isLocalized) return;
     let cancelled = false;
     setFeaturedState({ status: "loading" });
     fetch(`${API_URL}/catalog/cards/featured?limit=12`)
@@ -201,7 +202,7 @@ export default function CatalogoPage() {
     return () => {
       cancelled = true;
     };
-  }, [isSearching, isAsian]);
+  }, [isSearching, isLocalized]);
 
   useEffect(() => {
     if (!canSearchCards) {
@@ -317,7 +318,7 @@ export default function CatalogoPage() {
             shape="pill"
             label="Cerca nel catalogo"
             placeholder={
-              isAsian ? `${langInfo.nativeExample}, Pikachu…` : "Cerca carte e set"
+              isLocalized ? `${langInfo.nativeExample}, Pikachu…` : "Cerca carte e set"
             }
             value={query}
             onValueChange={handleQueryChange}
@@ -340,7 +341,7 @@ export default function CatalogoPage() {
           eyebrow={lang === "zh-cn" ? "PTCG-card-data" : "TCGdex"}
           title="Catalogo"
           description={
-            isAsian
+            isLocalized
               ? `Carte ed espansioni ${langInfo.adjectivePlural}: aggiungile a binder e wishlist come quelle inglesi.`
               : "Cerca qualsiasi carta o espansione: i risultati si aggiornano mentre digiti."
           }
@@ -356,7 +357,7 @@ export default function CatalogoPage() {
               size="lg"
               label="Cerca nel catalogo"
               placeholder={
-                isAsian
+                isLocalized
                   ? `Cerca per nome: ${langInfo.nativeExample}, Pikachu…`
                   : "Nome, espansione o numero: Charizard 151, Pikachu 025/165…"
               }
@@ -408,11 +409,11 @@ export default function CatalogoPage() {
         <section className="flex flex-col gap-4" aria-labelledby="catalog-cards">
           <SectionHeader
             id="catalog-cards"
-            icon={canSearchCards ? <Layers /> : isAsian ? <Languages /> : <Sparkles />}
+            icon={canSearchCards ? <Layers /> : isLocalized ? <Languages /> : <Sparkles />}
             title={
               canSearchCards
                 ? "Carte"
-                : isAsian
+                : isLocalized
                   ? `Carte ${langInfo.adjectivePlural}`
                   : "Carte in evidenza"
             }
@@ -487,21 +488,21 @@ export default function CatalogoPage() {
             </div>
           )}
 
-          {!isSearching && isAsian && (
+          {!isSearching && isLocalized && (
             <EmptyState
               compact
               icon={<Languages className="h-5 w-5" strokeWidth={1.75} aria-hidden />}
               title={`Cerca una carta ${langInfo.adjective}`}
-              description={`Scrivi il nome in ${langInfo.adjective} (${langInfo.nativeExample}) oppure quello inglese (Pikachu, Iono), anche con l'espansione o il numero.`}
+              description={`Scrivi il nome in ${langInfo.languageName} (${langInfo.nativeExample}) oppure quello inglese (${langInfo.englishExample}), anche con l'espansione o il numero.`}
             />
           )}
 
-          {!isSearching && !isAsian && featuredState.status === "loading" && (
+          {!isSearching && !isLocalized && featuredState.status === "loading" && (
             <CardGridSkeleton count={12} density={density} />
           )}
 
           {!isSearching &&
-            !isAsian &&
+            !isLocalized &&
             featuredState.status === "ready" &&
             featuredState.cards.length > 0 && (
               <CardGrid density={density}>
@@ -518,7 +519,7 @@ export default function CatalogoPage() {
               </CardGrid>
             )}
 
-          {!isSearching && !isAsian && featuredState.status === "error" && (
+          {!isSearching && !isLocalized && featuredState.status === "error" && (
             <EmptyState
               compact
               tone="error"
@@ -552,8 +553,8 @@ export default function CatalogoPage() {
               icon={<SearchX className="h-5 w-5" strokeWidth={1.75} aria-hidden />}
               title="Nessuna carta trovata"
               description={
-                isAsian
-                  ? `Nessun risultato per «${debouncedQuery}». Prova con il nome ${langInfo.adjective} o con quello inglese.`
+                isLocalized
+                  ? `Nessun risultato per «${debouncedQuery}». Prova con il nome ${langInfo.languageName} o con quello inglese.`
                   : `Nessun risultato per «${debouncedQuery}». Controlla l'ortografia o prova con il nome inglese.`
               }
             />

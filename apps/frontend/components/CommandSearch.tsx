@@ -27,6 +27,7 @@ import { addToWishlist, ensureDefaultWishlistId } from "@/lib/wishlist";
 import { DURATION, EASE_OUT } from "@/lib/motion";
 import { CardDetailModal } from "@/components/CardDetailModal";
 import { Badge } from "@/components/ui/Badge";
+import { showImageFallback } from "@/lib/card-display";
 
 const RECENT_KEY = "binder.commandSearch.recent";
 const MAX_RECENT = 6;
@@ -419,6 +420,7 @@ export function CommandSearch({ open, onOpenChange }: Props) {
                                 <img
                                   src={result.image}
                                   alt=""
+                                  onError={showImageFallback}
                                   className="h-full w-full object-contain"
                                 />
                               ) : (

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   CARD_LANGUAGE_OF_CATALOG,
+  isInternationalLanguage,
   listingNameForAsianCard,
   parseCatalogId,
   tcgdexCardUrl,
@@ -82,9 +83,9 @@ export class PricingService {
   ) {}
 
   async getCardPrices(cardId: string, requested: PriceFilters = {}): Promise<CardPrices> {
-    // Una carta giapponese o cinese è in quella lingua: su eBay contano solo
-    // le inserzioni che lo dichiarano (lo stesso numero esiste spesso anche
-    // in inglese).
+    // Una carta italiana, giapponese o cinese è in quella lingua: su eBay
+    // contano solo le inserzioni che lo dichiarano (lo stesso numero esiste
+    // spesso anche in inglese).
     const editionLanguage = CARD_LANGUAGE_OF_CATALOG[parseCatalogId(cardId).lang];
     const filters: PriceFilters = editionLanguage
       ? { ...requested, language: editionLanguage }
@@ -120,7 +121,8 @@ export class PricingService {
 
   /**
    * Come i venditori eBay scrivono la carta: nome (inglese per le edizioni
-   * asiatiche), numero ed espansione, più la lingua da richiedere nel titolo.
+   * asiatiche, italiano per quella italiana), numero ed espansione, più la
+   * lingua da richiedere nel titolo.
    */
   async listingIdentity(cardId: string): Promise<{
     card: TcgdexCard;
@@ -130,10 +132,11 @@ export class PricingService {
     if (await this.tcgdex.isExcludedCard(cardId)) {
       throw new NotFoundException('Carta non trovata');
     }
-    const editionLanguage = CARD_LANGUAGE_OF_CATALOG[parseCatalogId(cardId).lang];
+    const { lang } = parseCatalogId(cardId);
+    const editionLanguage = CARD_LANGUAGE_OF_CATALOG[lang];
     const card = await this.fetchCard(cardId);
     const identity: CardIdentity = {
-      name: editionLanguage ? await this.listingName(card) : card.name,
+      name: isInternationalLanguage(lang) ? card.name : await this.listingName(card),
       localId: card.localId,
       officialCount: card.set.cardCount?.official ?? null,
       setName: card.set.name,

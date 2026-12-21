@@ -36,10 +36,12 @@ type Props = {
   onClose: () => void;
 };
 
+const POKIFRAME_IMAGES = "https://cards.happread.com/";
+
 export function CardDetailModal({ card, onClose }: Props) {
   const language = catalogLanguageOf(card.id);
   const langInfo = CATALOG_LANGUAGE_INFO[language];
-  // Giapponese o cinese: l'edizione della carta è fissata dal catalogo.
+  // Italiano, giapponese o cinese: l'edizione della carta è fissata dal catalogo.
   const edition = language === "en" ? null : langInfo.adjective;
   // Le carte cinesi senza scansione mostrano quella della stessa carta
   // giapponese; quelle in cinese semplificato, se manca, quella della carta
@@ -48,6 +50,16 @@ export function CardDetailModal({ card, onClose }: Props) {
   const showsJapaneseImage = isChinese && Boolean(card.image && /\/ja\/|_JP_/.test(card.image));
   const showsInternationalImage =
     isChinese && Boolean(card.image && /assets\.tcgdex\.net\/en\//.test(card.image));
+  // Le carte italiane senza scansione italiana su TCGdex: quella di PokiFrame,
+  // o, se manca anche lì, quella della stessa carta inglese.
+  const isItalian = language === "it";
+  const showsPokiFrameImage = isItalian && Boolean(card.image?.startsWith(POKIFRAME_IMAGES));
+  const [fallbackOf, setFallbackOf] = useState<string | null>(null);
+  const usedFallback = fallbackOf !== null && fallbackOf === card.image;
+  const showsEnglishImage =
+    isItalian &&
+    Boolean(card.image) &&
+    (showsPokiFrameImage ? usedFallback : !/assets\.tcgdex\.net\/it\//.test(card.image!));
   const titleId = useId();
   const [binders, setBinders] = useState<BinderListItem[] | null>(null);
   const [bindersError, setBindersError] = useState(false);
@@ -55,7 +67,7 @@ export function CardDetailModal({ card, onClose }: Props) {
   const [wishlists, setWishlists] = useState<WishlistSummary[] | null>(null);
   const [wishlistId, setWishlistId] = useState("");
   const [quantity, setQuantity] = useState(1);
-  // Una carta del catalogo giapponese o cinese è in quella lingua: parte già impostata.
+  // Una carta del catalogo italiano, giapponese o cinese è in quella lingua: parte già impostata.
   const [attributes, setAttributes] = useState({
     condition: "",
     language: langInfo.cardLanguage ?? "",
@@ -176,6 +188,7 @@ export function CardDetailModal({ card, onClose }: Props) {
               <div className="card-radius relative aspect-[5/7] w-full overflow-hidden bg-sunken">
                 <CardImage
                   src={card.image}
+                  onFallback={() => setFallbackOf(card.image)}
                   name={displayName(card)}
                   priority
                   sizes="(min-width: 1024px) 26rem, (min-width: 768px) 20rem, 14rem"
@@ -185,6 +198,16 @@ export function CardDetailModal({ card, onClose }: Props) {
             {showsJapaneseImage && (
               <p className="text-center text-[11px] text-foreground-muted">
                 Immagine dell&apos;edizione giapponese: stessa illustrazione, testo in giapponese.
+              </p>
+            )}
+            {showsPokiFrameImage && !usedFallback && (
+              <p className="text-center text-[11px] text-foreground-muted">
+                Scansione italiana da PokiFrame.
+              </p>
+            )}
+            {showsEnglishImage && (
+              <p className="text-center text-[11px] text-foreground-muted">
+                Immagine della stessa carta in inglese: stessa illustrazione, testo in inglese.
               </p>
             )}
             {showsInternationalImage && (
