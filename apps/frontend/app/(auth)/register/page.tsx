@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
-import { postLoginRedirect } from "@/lib/auth";
+import { consumeReturnPath, postLoginRedirect } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Panel } from "@/components/ui/Panel";
@@ -35,7 +35,7 @@ export default function RegisterPage() {
     setSubmitting(true);
     try {
       const user = await register({ email, username, password });
-      router.push(postLoginRedirect(user));
+      router.push(consumeReturnPath() ?? postLoginRedirect(user));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossibile completare la registrazione");
     } finally {

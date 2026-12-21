@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { API_URL, postLoginRedirect, type AuthUser } from "@/lib/auth";
+import { API_URL, RETURN_TO_COOKIE, postLoginRedirect, safeReturnPath, type AuthUser } from "@/lib/auth";
 import { setSessionCookies } from "@/lib/server-auth-fetch";
 
 // Il backend rimanda qui con un codice monouso (valido 60 secondi), che viene
@@ -20,7 +20,14 @@ export async function GET(request: NextRequest) {
   if (!exchangeRes?.ok) return failed;
 
   const tokens: { accessToken: string; refreshToken: string } = await exchangeRes.json();
-  setSessionCookies(await cookies(), tokens);
+  const cookieStore = await cookies();
+  setSessionCookies(cookieStore, tokens);
+
+  const returnTo = safeReturnPath(cookieStore.get(RETURN_TO_COOKIE)?.value);
+  if (returnTo) {
+    cookieStore.delete(RETURN_TO_COOKIE);
+    return NextResponse.redirect(new URL(returnTo, request.url));
+  }
 
   let redirectPath = "/tcg-picker";
   const meRes = await fetch(`${API_URL}/auth/me`, {

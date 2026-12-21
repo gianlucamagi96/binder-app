@@ -104,14 +104,17 @@ export class WishlistService {
     };
   }
 
-  async getWishlist(userId: string, wishlistId: string) {
+  /** Con `prices: false` niente prezzi di mercato (marketPrice resta null). */
+  async getWishlist(userId: string, wishlistId: string, { prices: withPrices = true } = {}) {
     const wishlist = await this.findOwnedWishlist(userId, wishlistId);
     const items = await this.prisma.wishlistItem.findMany({
       where: { wishlistId },
       orderBy: { createdAt: 'desc' },
     });
     if (wishlist.type === 'MARKET') items.sort(compareMarketItems);
-    const prices = await this.market.getCards(items.map((item) => item.tcgdexCardId));
+    const prices = withPrices
+      ? await this.market.getCards(items.map((item) => item.tcgdexCardId))
+      : new Map<string, MarketCard>();
 
     return {
       id: wishlist.id,
@@ -272,6 +275,18 @@ export class WishlistService {
       throw new NotFoundException('Voce wishlist non trovata');
     }
     await this.prisma.wishlistItem.delete({ where: { id: itemId } });
+    return { success: true };
+  }
+
+  /** Toglie una carta da una wishlist, indicata con il suo id di catalogo. */
+  async removeCard(userId: string, wishlistId: string, cardId: string) {
+    await this.findOwnedWishlist(userId, wishlistId);
+    const { count } = await this.prisma.wishlistItem.deleteMany({
+      where: { wishlistId, tcgdexCardId: cardId },
+    });
+    if (count === 0) {
+      throw new NotFoundException(`La carta "${cardId}" non è in questa wishlist`);
+    }
     return { success: true };
   }
 

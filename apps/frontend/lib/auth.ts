@@ -34,3 +34,29 @@ export type TcgGame = {
 export function postLoginRedirect(user: AuthUser): string {
   return user.activeTcgGameCode ? "/dashboard" : "/tcg-picker";
 }
+
+/**
+ * Pagina a cui tornare dopo il login (oggi solo il consenso dei connettori
+ * MCP, /connetti): la imposta il proxy quando manda al login. Vale solo un
+ * percorso interno dell'app.
+ */
+export const RETURN_TO_COOKIE = "return_to";
+export const RETURN_TO_MAX_AGE = 15 * 60;
+
+export function safeReturnPath(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const path = decodeURIComponent(value);
+  return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") ? path : null;
+}
+
+/** Lato client: legge e cancella la pagina di ritorno, se c'è. */
+export function consumeReturnPath(): string | null {
+  if (typeof document === "undefined") return null;
+  const raw = document.cookie
+    .split("; ")
+    .find((entry) => entry.startsWith(`${RETURN_TO_COOKIE}=`))
+    ?.slice(RETURN_TO_COOKIE.length + 1);
+  if (raw === undefined) return null;
+  document.cookie = `${RETURN_TO_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax`;
+  return safeReturnPath(raw);
+}

@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
-import { API_URL, postLoginRedirect } from "@/lib/auth";
+import { API_URL, consumeReturnPath, postLoginRedirect } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Panel } from "@/components/ui/Panel";
@@ -23,7 +23,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const user = await login({ email, password });
-      router.push(postLoginRedirect(user));
+      router.push(consumeReturnPath() ?? postLoginRedirect(user));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossibile contattare il server, riprova");
     } finally {

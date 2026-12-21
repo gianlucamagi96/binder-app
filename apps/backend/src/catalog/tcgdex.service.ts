@@ -201,6 +201,36 @@ const RARITY_PRIORITY: string[] = [
   'Rare',
 ];
 
+/** Tipi delle carte Pokémon, con il nome che usa TCGdex in italiano. */
+export const CARD_TYPES = [
+  'Colorless',
+  'Darkness',
+  'Dragon',
+  'Fairy',
+  'Fighting',
+  'Fire',
+  'Grass',
+  'Lightning',
+  'Metal',
+  'Psychic',
+  'Water',
+] as const;
+export type CardType = (typeof CARD_TYPES)[number];
+
+const ITALIAN_TYPES: Record<CardType, string> = {
+  Colorless: 'Incolore',
+  Darkness: 'Oscurità',
+  Dragon: 'Drago',
+  Fairy: 'Folletto',
+  Fighting: 'Lotta',
+  Fire: 'Fuoco',
+  Grass: 'Erba',
+  Lightning: 'Lampo',
+  Metal: 'Metallo',
+  Psychic: 'Psico',
+  Water: 'Acqua',
+};
+
 @Injectable()
 export class TcgdexService {
   private readonly logger = new Logger(TcgdexService.name);
@@ -596,6 +626,47 @@ export class TcgdexService {
       this.logger.warn(`Indice carte "${lang}" non disponibile, ricerca diretta: ${String(error)}`);
     }
     return this.localizeSearch(await this.searchCardsDirect(normalized, limit, page, lang), lang);
+  }
+
+  /**
+   * Ricerca con i filtri di TCGdex (tipo, rarità, espansione), solo per i
+   * cataloghi inglese e italiano: l'indice locale conosce solo nomi e numeri.
+   * Il tipo si indica in inglese ("Fire") e si traduce per il catalogo
+   * italiano; la rarità si confronta per parte del nome, nella lingua del
+   * catalogo ("illustration rare", "rara illustrazione").
+   */
+  async searchCardsByAttributes(
+    filters: { name?: string; setId?: string; type?: CardType; rarity?: string },
+    limit: number,
+    page = 1,
+    lang: CatalogLanguage = 'en',
+  ): Promise<PaginatedCardSearchDto> {
+    if (!isInternationalLanguage(lang)) {
+      throw new BadRequestException(
+        'I filtri per tipo e rarità sono disponibili solo per il catalogo inglese e italiano',
+      );
+    }
+    const query = new Query();
+    const name = filters.name?.trim();
+    const setId = filters.setId ? parseCatalogId(filters.setId).id : undefined;
+    const type = filters.type && (lang === 'it' ? ITALIAN_TYPES[filters.type] : filters.type);
+    const rarity = filters.rarity?.trim();
+    if (name) query.like('name', name);
+    if (setId) query.equal('set.id', setId);
+    if (type) query.equal('types', type);
+    if (rarity) query.like('rarity', rarity);
+    query.paginate(page, limit);
+    const key = [name, setId, type, rarity].map((part) => normalizeSearchText(part ?? '')).join('|');
+    return this.localizeSearch(
+      await this.runCardSearch(
+        languageCacheKey(`catalog:cards:filter:v1:${key}:${page}:${limit}`, lang),
+        query,
+        page,
+        limit,
+        lang,
+      ),
+      lang,
+    );
   }
 
   private localizeSearch(dto: PaginatedCardSearchDto, lang: CatalogLanguage): PaginatedCardSearchDto {

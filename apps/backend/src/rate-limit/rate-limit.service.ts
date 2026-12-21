@@ -53,6 +53,32 @@ export const RATE_LIMITS = {
     windowSeconds: 10 * 60,
     message: 'Hai inviato molti messaggi di fila. Riprova tra qualche minuto.',
   },
+  // Connettori MCP (Claude, ChatGPT...): chiamate ai tool per utente, richieste
+  // HTTP per accesso, registrazioni e token OAuth per IP.
+  mcpTools: {
+    name: 'mcp-tools',
+    limit: 120,
+    windowSeconds: 10 * 60,
+    message: 'Troppe operazioni di fila dal connettore. Riprova tra qualche minuto.',
+  },
+  mcpRequests: {
+    name: 'mcp-requests',
+    limit: 600,
+    windowSeconds: 10 * 60,
+    message: 'Troppe richieste dal connettore. Riprova tra qualche minuto.',
+  },
+  oauthRegister: {
+    name: 'oauth-register',
+    limit: 20,
+    windowSeconds: 60 * 60,
+    message: 'Troppe registrazioni di client. Riprova tra un’ora.',
+  },
+  oauthToken: {
+    name: 'oauth-token',
+    limit: 60,
+    windowSeconds: 10 * 60,
+    message: 'Troppe richieste di token. Riprova tra qualche minuto.',
+  },
 } satisfies Record<string, RateLimitRule>;
 
 // Le chiamate arrivano quasi tutte dal server Next, quindi l'IP sarebbe lo

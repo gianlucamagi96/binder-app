@@ -17,6 +17,7 @@ import { ChatModule } from './chat/chat.module';
 import { ScansModule } from './scans/scans.module';
 import { PricingModule } from './pricing/pricing.module';
 import { CollectionModule } from './collection/collection.module';
+import { McpModule } from './mcp/mcp.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { CollectionModule } from './collection/collection.module';
     ScansModule,
     PricingModule,
     CollectionModule,
+    McpModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

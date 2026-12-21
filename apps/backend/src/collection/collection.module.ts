@@ -11,6 +11,6 @@ import { OwnedCardsService } from './owned-cards.service';
   imports: [CatalogModule, PricingModule, GradedModule, PassportModule.register({})],
   controllers: [CollectionController],
   providers: [CollectionService, OwnedCardsService],
-  exports: [OwnedCardsService],
+  exports: [OwnedCardsService, CollectionService],
 })
 export class CollectionModule {}

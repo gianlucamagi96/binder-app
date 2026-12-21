@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { TcgdexService } from '../catalog/tcgdex.service';
+import { parseCatalogId, qualifyCatalogId } from '../catalog/catalog-language';
 import { MarketService } from '../pricing/market.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { OwnedCardsService } from './owned-cards.service';
@@ -54,6 +55,58 @@ export class CollectionService {
       graded: summaries.reduce((t, b) => t + (b.graded ?? 0), 0),
       gradedAtRawPrice: summaries.reduce((t, b) => t + (b.gradedAtRawPrice ?? 0), 0),
       binders: summaries,
+    };
+  }
+
+  /**
+   * Totali della collezione e completamento delle espansioni di cui si
+   * possiede almeno una carta (carte di "Le mie carte" sul totale del set).
+   * Niente prezzi: solo conteggi.
+   */
+  async stats(userId: string) {
+    const binders = await this.loadBinders(userId);
+    const counted = countableBinders(binders).map((b) => summarizeBinder(b, new Map()));
+    const owned = [...(await this.ownership.ownedIdSet(userId))];
+
+    const bySet = new Map<string, number>();
+    for (const cardId of owned) {
+      const { lang, id } = parseCatalogId(cardId);
+      const dash = id.lastIndexOf('-');
+      if (dash <= 0) continue;
+      const setId = qualifyCatalogId(id.slice(0, dash), lang);
+      bySet.set(setId, (bySet.get(setId) ?? 0) + 1);
+    }
+
+    const sets: { setId: string; name: string; owned: number; total: number | null; completion: number | null }[] = [];
+    const entries = [...bySet];
+    // Poche espansioni alla volta: i riepiloghi sono in cache, ma il primo giro va su TCGdex.
+    for (let i = 0; i < entries.length; i += 5) {
+      const batch = await Promise.all(
+        entries.slice(i, i + 5).map(async ([setId, ownedInSet]) => {
+          const summary = await this.tcgdex.getExpansionSummary(setId).catch(() => null);
+          const total = summary?.cards.length || null;
+          return {
+            setId,
+            name: summary?.name ?? setId,
+            owned: ownedInSet,
+            total,
+            completion: total ? Math.min(1, Math.round((ownedInSet / total) * 1000) / 1000) : null,
+          };
+        }),
+      );
+      sets.push(...batch);
+    }
+    sets.sort((a, b) => (b.completion ?? -1) - (a.completion ?? -1) || b.owned - a.owned);
+
+    const byType: Record<string, number> = {};
+    for (const binder of binders) byType[binder.type] = (byType[binder.type] ?? 0) + 1;
+
+    return {
+      uniqueCards: owned.length,
+      copies: counted.reduce((total, b) => total + b.copies, 0),
+      binders: binders.length,
+      bindersByType: byType,
+      sets,
     };
   }
 

@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, Camera, ChevronRight, Download, Heart, LogOut, Sparkles } from "lucide-react";
+import { ArrowLeftRight, Camera, ChevronRight, Download, Heart, LogOut, Plug, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { API_URL, type TcgGame } from "@/lib/auth";
 import { cn } from "@/lib/cn";
@@ -114,6 +114,16 @@ export default function ProfilePage() {
                 icon={<Camera aria-hidden />}
                 label="Scansiona carte"
                 hint="Riconosci le carte con la fotocamera"
+              />
+              <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" aria-hidden />
+            </Link>
+          </li>
+          <li>
+            <Link href="/profilo/connettori" className={ROW}>
+              <RowContent
+                icon={<Plug aria-hidden />}
+                label="Connettori AI"
+                hint="Usa Binder da Claude, ChatGPT e altri assistenti"
               />
               <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" aria-hidden />
             </Link>
