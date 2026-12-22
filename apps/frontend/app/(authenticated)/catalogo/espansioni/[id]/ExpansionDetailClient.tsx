@@ -1,8 +1,8 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { CalendarDays, CheckCircle2, Hash, Languages, Layers, SearchX } from "lucide-react";
+import { CalendarDays, CheckCircle2, Hash, Languages, Layers, SearchX, SlidersHorizontal } from "lucide-react";
 import type { ExpansionDetail, FeaturedCard } from "@/lib/catalog";
 import {
   CATALOG_HTML_LANG,
@@ -29,6 +29,7 @@ import { formatReleaseDate } from "@/components/ExpansionTile";
 import { PageContainer } from "@/components/PageContainer";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Button } from "@/components/ui/Button";
+import { Dialog, DialogClose, SheetHandle } from "@/components/ui/Dialog";
 import { ActiveFilterChip, FilterChip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SearchField } from "@/components/ui/SearchField";
@@ -84,6 +85,7 @@ export default function ExpansionDetailPage() {
   const owned = useOwnedCards();
   const ownedReady = owned.status === "ready";
   const [ownedFilter, setOwnedFilter] = useState<OwnedFilter>("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -166,6 +168,9 @@ export default function ExpansionDetailPage() {
     [cards, owned.ids],
   );
 
+  // Filtri del pannello (la ricerca resta nella barra).
+  const panelFilters =
+    rarities.length + types.length + (ownedReady && ownedFilter !== "all" ? 1 : 0);
   const activeFilters =
     rarities.length +
     types.length +
@@ -311,7 +316,7 @@ export default function ExpansionDetailPage() {
             className="sticky z-[15] -mx-4 flex flex-col gap-3 border-b border-border/80 bg-background/85 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10"
             style={{ top: "calc(var(--topbar-h) + env(safe-area-inset-top))" }}
           >
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               <SearchField
                 ref={searchRef}
                 label="Cerca in questa espansione"
@@ -319,80 +324,27 @@ export default function ExpansionDetailPage() {
                 value={query}
                 onValueChange={setQuery}
                 shortcut="/"
-                className="min-w-[12rem] flex-1 sm:max-w-sm"
+                className="min-w-0 flex-1 sm:max-w-sm"
               />
-              {ownedReady && (
-                <SegmentedControl<OwnedFilter>
-                  label="Mostra carte"
-                  size="sm"
-                  value={ownedFilter}
-                  onChange={setOwnedFilter}
-                  options={[
-                    { value: "all", label: "Tutte" },
-                    { value: "owned", label: "Ce l'ho", count: ownedCount },
-                    { value: "missing", label: "Mancanti", count: cards.length - ownedCount },
-                  ]}
-                />
-              )}
-              <div className="ml-auto flex items-center gap-2">
-                <Select
-                  label="Ordina per"
-                  srLabel
-                  compact
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value as Sort)}
-                >
-                  <option value="number">Ordine del set</option>
-                  <option value="name">Nome A–Z</option>
-                  <option value="rarity">Rarità (alta → bassa)</option>
-                  <option value="hp">PS (alti → bassi)</option>
-                </Select>
+              {/* Filtri e ordinamento in un pannello: la barra resta di una riga. */}
+              <Button
+                variant={panelFilters > 0 ? "primary" : "secondary"}
+                onClick={() => setFiltersOpen(true)}
+                aria-haspopup="dialog"
+                aria-label={panelFilters > 0 ? `Filtri, ${panelFilters} attivi` : "Filtri e ordinamento"}
+                className="shrink-0"
+              >
+                <SlidersHorizontal className="h-4 w-4" aria-hidden />
+                <span className="hidden sm:inline">Filtri</span>
+                {panelFilters > 0 && (
+                  <span className="font-mono text-xs tabular-nums">{panelFilters}</span>
+                )}
+              </Button>
+              <div className="ml-auto hidden items-center gap-2 sm:flex">
+                <SortSelect value={sort} onChange={setSort} />
                 <DensityToggle value={density} onChange={setDensity} />
               </div>
             </div>
-
-            {(rarityFacets.length > 1 || typeFacets.length > 1) && (
-              <div className="flex flex-col gap-2">
-                {rarityFacets.length > 1 && (
-                  <div
-                    role="group"
-                    aria-label="Filtra per rarità"
-                    className="scroll-fade-x -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
-                  >
-                    <span className="eyebrow w-14 shrink-0">Rarità</span>
-                    {rarityFacets.map((facet) => (
-                      <FilterChip
-                        key={facet.value}
-                        selected={rarities.includes(facet.value)}
-                        onToggle={() => setRarities((list) => toggle(list, facet.value))}
-                        count={facet.count}
-                      >
-                        {facet.value}
-                      </FilterChip>
-                    ))}
-                  </div>
-                )}
-                {typeFacets.length > 1 && (
-                  <div
-                    role="group"
-                    aria-label="Filtra per tipo"
-                    className="scroll-fade-x -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
-                  >
-                    <span className="eyebrow w-14 shrink-0">Tipo</span>
-                    {typeFacets.map((facet) => (
-                      <FilterChip
-                        key={facet.value}
-                        selected={types.includes(facet.value)}
-                        onToggle={() => setTypes((list) => toggle(list, facet.value))}
-                        count={facet.count}
-                      >
-                        {facet.value}
-                      </FilterChip>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2" aria-live="polite">
@@ -402,6 +354,11 @@ export default function ExpansionDetailPage() {
               </span>
               {activeFilters > 0 ? ` di ${cards.length} carte` : " carte"}
             </p>
+            {ownedReady && ownedFilter !== "all" && (
+              <ActiveFilterChip onRemove={() => setOwnedFilter("all")} label="Mostra tutte le carte">
+                {ownedFilter === "owned" ? "Ce l'ho" : "Mancanti"}
+              </ActiveFilterChip>
+            )}
             {query.trim() && (
               <ActiveFilterChip onRemove={() => setQuery("")} label="Rimuovi la ricerca">
                 «{query.trim()}»
@@ -475,9 +432,141 @@ export default function ExpansionDetailPage() {
         </section>
       )}
 
+      {filtersOpen && (
+        <Dialog onClose={() => setFiltersOpen(false)} labelledBy="expansion-filters" size="md" swipeToClose>
+          <SheetHandle />
+          <div className="flex items-center justify-between gap-3 px-5 pt-3 sm:px-6 sm:pt-5">
+            <h2 id="expansion-filters" className="font-display text-lg font-semibold text-foreground">
+              Filtri
+            </h2>
+            <DialogClose onClose={() => setFiltersOpen(false)} />
+          </div>
+          <div className="flex flex-col gap-5 px-5 py-4 sm:px-6">
+            {ownedReady && (
+              <FilterSection title="Mostra">
+                <SegmentedControl<OwnedFilter>
+                  label="Mostra carte"
+                  value={ownedFilter}
+                  onChange={setOwnedFilter}
+                  options={[
+                    { value: "all", label: "Tutte" },
+                    { value: "owned", label: "Ce l'ho", count: ownedCount },
+                    { value: "missing", label: "Mancanti", count: cards.length - ownedCount },
+                  ]}
+                />
+              </FilterSection>
+            )}
+            {rarityFacets.length > 1 && (
+              <FilterSection title="Rarità" count={rarities.length}>
+                <div role="group" aria-label="Filtra per rarità" className="flex flex-wrap gap-2">
+                  {rarityFacets.map((facet) => (
+                    <FilterChip
+                      key={facet.value}
+                      selected={rarities.includes(facet.value)}
+                      onToggle={() => setRarities((list) => toggle(list, facet.value))}
+                      count={facet.count}
+                    >
+                      {facet.value}
+                    </FilterChip>
+                  ))}
+                </div>
+              </FilterSection>
+            )}
+            {typeFacets.length > 1 && (
+              <FilterSection title="Tipo" count={types.length}>
+                <div role="group" aria-label="Filtra per tipo" className="flex flex-wrap gap-2">
+                  {typeFacets.map((facet) => (
+                    <FilterChip
+                      key={facet.value}
+                      selected={types.includes(facet.value)}
+                      onToggle={() => setTypes((list) => toggle(list, facet.value))}
+                      count={facet.count}
+                    >
+                      {facet.value}
+                    </FilterChip>
+                  ))}
+                </div>
+              </FilterSection>
+            )}
+            {/* Su smartphone ordinamento e vista sono qui; da sm anche nella barra. */}
+            <div className="flex flex-wrap items-end gap-3 sm:hidden">
+              <div className="min-w-0 flex-1">
+                <SortSelect value={sort} onChange={setSort} visibleLabel />
+              </div>
+              <DensityToggle value={density} onChange={setDensity} />
+            </div>
+          </div>
+          <div className="sticky bottom-0 flex items-center gap-2 border-t border-border bg-surface px-5 py-3 sm:px-6">
+            <Button
+              variant="ghost"
+              disabled={panelFilters === 0}
+              onClick={() => {
+                setRarities([]);
+                setTypes([]);
+                setOwnedFilter("all");
+              }}
+            >
+              Azzera
+            </Button>
+            <Button variant="ember" className="flex-1" onClick={() => setFiltersOpen(false)}>
+              {visibleCards.length === 1 ? "Mostra 1 carta" : `Mostra ${visibleCards.length} carte`}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+
       {selectedCard && (
         <CardDetailModal card={selectedCard} onClose={() => setSelectedCard(null)} />
       )}
     </PageContainer>
+  );
+}
+
+function FilterSection({
+  title,
+  count = 0,
+  children,
+}: {
+  title: string;
+  count?: number;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-2.5">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        {title}
+        {count > 0 && (
+          <span className="rounded-full bg-accent-soft px-1.5 font-mono text-[11px] tabular-nums text-accent-text">
+            {count}
+          </span>
+        )}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function SortSelect({
+  value,
+  onChange,
+  visibleLabel = false,
+}: {
+  value: Sort;
+  onChange: (value: Sort) => void;
+  visibleLabel?: boolean;
+}) {
+  return (
+    <Select
+      label="Ordina per"
+      srLabel={!visibleLabel}
+      compact={!visibleLabel}
+      value={value}
+      onChange={(event) => onChange(event.target.value as Sort)}
+    >
+      <option value="number">Ordine del set</option>
+      <option value="name">Nome A–Z</option>
+      <option value="rarity">Rarità (alta → bassa)</option>
+      <option value="hp">PS (alti → bassi)</option>
+    </Select>
   );
 }

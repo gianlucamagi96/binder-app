@@ -483,7 +483,7 @@ export default function CatalogoPage() {
           {canSearchCards && (setFacets.length > 1 || setFilter.length > 0) && (
             <div className="flex flex-col gap-2">
               <div
-                className="scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
+                className="scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0"
                 role="group"
                 aria-label="Filtra per espansione"
               >
