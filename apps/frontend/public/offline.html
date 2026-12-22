@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0d14" />
+    <title>Binder — Sei offline</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; height: 100%; background: #0a0d14; overscroll-behavior: none; }
+      body {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+        padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+        box-sizing: border-box; text-align: center;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #9aa4b8;
+        -webkit-tap-highlight-color: transparent;
+      }
+      h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: #eef1f6; }
+      p { margin: 0; max-width: 300px; font-size: 15px; line-height: 1.5; }
+      button {
+        margin-top: 4px; padding: 11px 22px; border: 0; border-radius: 10px;
+        background: #e8a317; color: #0d1119; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+      }
+      button:active { transform: scale(0.97); }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 28 28" width="64" height="64" fill="none" aria-hidden="true">
+      <rect x="3" y="6" width="13" height="18" rx="2.5" transform="rotate(-12 3 6)" fill="#2f3849" />
+      <rect x="8" y="4.5" width="13" height="18" rx="2.5" fill="#2563eb" />
+      <rect x="12.5" y="4" width="13" height="18" rx="2.5" transform="rotate(12 12.5 4)" fill="#e8a317" />
+      <rect x="12.5" y="4" width="13" height="18" rx="2.5" transform="rotate(12 12.5 4)" stroke="#0a0d14" stroke-width="1.25" />
+    </svg>
+    <h1>Sei offline</h1>
+    <p>Binder ha bisogno della connessione per caricare i tuoi binder e il catalogo. Riprova appena torna la rete.</p>
+    <button type="button" onclick="location.reload()">Riprova</button>
+    <script>
+      // Appena torna la rete si riprova da soli.
+      window.addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>
