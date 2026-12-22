@@ -55,6 +55,15 @@ type Props = {
   onOwnershipChange?: (owned: boolean) => void;
   /** Carta inserita in un binder dal dettaglio. */
   onAddedToBinder?: (binderId: string) => void;
+  /** Azione principale di chi apre il dettaglio (es. "È questa" nella scansione). */
+  primaryAction?: CardDetailAction;
+};
+
+export type CardDetailAction = {
+  label: string;
+  /** Una riga sopra il pulsante: cosa succede toccandolo. */
+  hint?: string;
+  onClick: () => void;
 };
 
 const POKIFRAME_IMAGES = "https://cards.happread.com/";
@@ -70,6 +79,7 @@ export function CardDetailModal({
   binderSlot,
   onOwnershipChange,
   onAddedToBinder,
+  primaryAction,
 }: Props) {
   const [details, setDetails] = useState<FeaturedCard | null>(null);
   const needsDetail = needsCardDetail(initialCard);
@@ -469,7 +479,18 @@ export function CardDetailModal({
             </section>
           </div>
 
-          <div className="sticky bottom-0 px-5 pb-4 sm:px-6" aria-live="polite">
+          <div className="sticky bottom-0 flex flex-col gap-2 px-5 pb-4 sm:px-6" aria-live="polite">
+            {primaryAction && (
+              <div className="flex flex-col gap-2 rounded-[var(--radius-lg)] border border-ember/30 bg-surface-elevated p-3 shadow-lg">
+                {primaryAction.hint && (
+                  <p className="text-[13px] text-foreground-secondary">{primaryAction.hint}</p>
+                )}
+                <Button variant="ember" onClick={primaryAction.onClick}>
+                  <CheckCircle2 className="h-4 w-4" aria-hidden />
+                  {primaryAction.label}
+                </Button>
+              </div>
+            )}
             {feedback && (
               <p
                 role="status"

@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Camera, Loader2 } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/PageContainer";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Panel } from "@/components/ui/Panel";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { LiveCamera } from "@/components/scan/LiveCamera";
 import { ScanReview, type ReviewDetection } from "@/components/scan/ScanReview";
 import { addCardToBinder, type BinderListItem } from "@/lib/binders";
@@ -240,10 +240,15 @@ export function ScanStudio() {
       <PageHeader
         eyebrow="Fotocamera"
         title="Scansione"
-        description="Controlla le carte riconosciute e scegli in quale binder inserirle."
+        description={
+          step === "review"
+            ? "Tocca una carta per vederne i dettagli, poi conferma quella giusta."
+            : "Inquadra una o più carte: le riconosco e le metti dove vuoi."
+        }
         action={
           step !== "capture" && step !== "analyzing" ? (
-            <Button variant="ghost" size="sm" onClick={retake}>
+            <Button variant="secondary" size="sm" onClick={retake}>
+              <Camera className="h-4 w-4" aria-hidden />
               Nuova foto
             </Button>
           ) : undefined
@@ -265,12 +270,20 @@ export function ScanStudio() {
       )}
 
       {step === "analyzing" && (
-        <Panel elevated className="mx-auto flex w-full max-w-lg flex-col items-center gap-4 px-6 py-16 text-center">
-          <Skeleton className="h-4 w-40" />
+        <Panel elevated className="mx-auto flex w-full max-w-md flex-col items-center gap-4 p-4 text-center sm:p-6">
+          {photoUrl && (
+            <div className="relative w-full overflow-hidden rounded-[var(--radius-md)] bg-black">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photoUrl} alt="La foto scattata" className="max-h-[55dvh] w-full object-contain opacity-60" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <Loader2 className="h-10 w-10 animate-spin text-white drop-shadow" aria-hidden />
+              </div>
+            </div>
+          )}
           <p className="font-display text-lg font-semibold text-foreground" role="status">
-            Identifico le carte…
+            Riconosco le carte…
           </p>
-          <p className="text-sm text-foreground-muted">Leggo arte e testo in un’unica foto. Resta su questa pagina.</p>
+          <p className="text-sm text-foreground-muted">Confronto arte e testo con il catalogo. Ci vuole qualche secondo.</p>
         </Panel>
       )}
 

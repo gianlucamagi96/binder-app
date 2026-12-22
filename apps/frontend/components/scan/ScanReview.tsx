@@ -1,17 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Search, Trash2, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { AlertTriangle, BookMarked, Check, Heart, Maximize2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Panel } from "@/components/ui/Panel";
 import { Select } from "@/components/ui/Select";
-import { searchCatalogCards } from "@/lib/catalog";
+import { CardImage } from "@/components/cards/CardImage";
+import { CardDetailModal, type CardDetailAction } from "@/components/CardDetailModal";
+import {
+  CATALOG_LANGUAGES,
+  CATALOG_LANGUAGE_INFO,
+  catalogLanguageOf,
+  searchCatalogCards,
+  type CardSearchResult,
+  type CatalogLanguage,
+  type FeaturedCard,
+} from "@/lib/catalog";
 import type { BinderListItem } from "@/lib/binders";
 import type { WishlistSummary } from "@/lib/wishlist";
 import type { ScanBox, ScanCandidate } from "@/lib/scan/scan-api";
-import { showImageFallback } from "@/lib/card-display";
+import { cardNumber, hasRarity, rarityTone } from "@/lib/card-display";
+import { cn } from "@/lib/cn";
 
 export type ReviewDetection = {
   key: string;
@@ -23,6 +34,9 @@ export type ReviewDetection = {
   accepted: boolean;
   removed: boolean;
 };
+
+/** Il dettaglio aperto da una carta della revisione, con l'azione da offrire. */
+type OpenDetail = { card: FeaturedCard; action?: CardDetailAction };
 
 export function ScanReview({
   detections,
@@ -65,9 +79,11 @@ export function ScanReview({
   onCloseWishlistPicker: () => void;
   onSaveWishlist: (wishlistId: string) => void;
 }) {
-  const pending = detections.filter((item) => !item.removed && !item.accepted);
-  const accepted = detections.filter((item) => item.accepted && !item.removed && item.selected);
-  const [focusKey, setFocusKey] = useState<string | null>(pending[0]?.key ?? null);
+  const live = detections.filter((item) => !item.removed);
+  const pending = live.filter((item) => !item.accepted);
+  const accepted = live.filter((item) => item.accepted && item.selected);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const [detail, setDetail] = useState<OpenDetail | null>(null);
   const [binderId, setBinderId] = useState("");
   const [chosenWishlistId, setWishlistId] = useState("");
   // Con una sola lista da fiera la si propone già scelta.
@@ -75,18 +91,30 @@ export function ScanReview({
   const wishlistId = chosenWishlistId || (markets.length === 1 ? markets[0].id : "");
   const current = pending.find((item) => item.key === focusKey) ?? pending[0] ?? null;
   const reviewing = current !== null;
+  const position = current ? live.findIndex((item) => item.key === current.key) + 1 : 0;
 
+  // Su smartphone il pulsante dell'assistente sale sopra la barra delle azioni.
   useEffect(() => {
-    if (current && current.key !== focusKey) setFocusKey(current.key);
-    if (!current && focusKey) setFocusKey(null);
-  }, [current, focusKey]);
+    if (!reviewing) return;
+    const root = document.documentElement;
+    root.style.setProperty("--fab-lift", "4.5rem");
+    return () => {
+      root.style.removeProperty("--fab-lift");
+    };
+  }, [reviewing]);
 
   function patch(key: string, update: Partial<ReviewDetection>) {
     onChange(detections.map((item) => (item.key === key ? { ...item, ...update } : item)));
   }
 
-  function accept(key: string) {
-    patch(key, { accepted: true });
+  function toTop() {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function accept(key: string, selected?: ScanCandidate) {
+    patch(key, selected ? { selected, accepted: true } : { accepted: true });
+    setDetail(null);
+    toTop();
   }
 
   function acceptAll() {
@@ -95,94 +123,156 @@ export function ScanReview({
         !item.removed && !item.accepted && item.selected ? { ...item, accepted: true } : item,
       ),
     );
+    toTop();
+  }
+
+  function reopen(key: string) {
+    patch(key, { accepted: false });
+    setFocusKey(key);
+    toTop();
+  }
+
+  /** Il dettaglio di un candidato: da lì si conferma che è la carta della foto. */
+  function openCandidate(item: ReviewDetection, candidate: ScanCandidate) {
+    setDetail({
+      card: candidateToCard(candidate),
+      action: {
+        label: "È questa",
+        hint:
+          live.length > 1
+            ? "Confermi questa carta per la foto che stai rivedendo."
+            : "Confermi che è la carta della foto.",
+        onClick: () => accept(item.key, candidate),
+      },
+    });
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-foreground">
-          {reviewing
-            ? pending.length === 1
-              ? "1 carta da rivedere"
-              : `${pending.length} carte da rivedere`
-            : accepted.length === 1
-              ? "1 carta confermata"
-              : `${accepted.length} carte confermate`}
-        </p>
-        {reviewing && pending.length > 1 && (
-          <p className="font-mono text-xs text-foreground-muted">
-            {pending.findIndex((item) => item.key === current.key) + 1}/{pending.length}
-          </p>
-        )}
-      </div>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      {live.length > 1 && (
+        <DetectionStrip
+          items={live}
+          currentKey={current?.key ?? null}
+          onPick={(item) => (item.accepted ? reopen(item.key) : setFocusKey(item.key))}
+        />
+      )}
 
       {current && (
         <ReviewCard
+          key={current.key}
           item={current}
-          onSelect={(selected) => patch(current.key, { selected })}
-          onAccept={() => accept(current.key)}
-          onAcceptAll={pending.length > 1 ? acceptAll : undefined}
+          position={live.length > 1 ? `${position} di ${live.length}` : null}
+          onOpen={(candidate) => openCandidate(current, candidate)}
           onRemove={() => patch(current.key, { removed: true, accepted: false })}
         />
       )}
 
-      {accepted.length > 0 && (
-        <Panel className="flex flex-col gap-3 p-3">
-          <p className="text-xs font-medium uppercase tracking-wider text-foreground-muted">Confermate</p>
+      {current && (
+        <div className="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4">
+          <div className="flex items-center gap-2 rounded-[var(--radius-lg)] border border-border bg-surface-elevated/95 p-2 shadow-lg backdrop-blur">
+            <Button
+              variant="ghost"
+              aria-label="Scarta questa foto"
+              title="Scarta"
+              onClick={() => patch(current.key, { removed: true, accepted: false })}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden />
+            </Button>
+            <Button
+              variant="ember"
+              className="flex-1"
+              disabled={!current.selected}
+              onClick={() => accept(current.key)}
+            >
+              <Check className="h-4 w-4" aria-hidden />
+              È questa
+            </Button>
+            {pending.length > 1 && (
+              <Button variant="secondary" onClick={acceptAll}>
+                Tutte ({pending.length})
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!reviewing && accepted.length === 0 && (
+        <Panel className="p-5 text-sm text-foreground-muted">
+          Hai scartato tutte le carte. Scatta un’altra foto per riprovare.
+        </Panel>
+      )}
+
+      {!reviewing && accepted.length > 0 && (
+        <Panel elevated className="flex flex-col gap-5 p-4 sm:p-5">
+          <div>
+            <h2 className="font-display text-xl font-semibold text-foreground">
+              {accepted.length === 1 ? "Dove la metto?" : `Dove metto queste ${accepted.length} carte?`}
+            </h2>
+            <p className="mt-1 text-sm text-foreground-muted">
+              Tocca una carta per i dettagli, oppure scegli dove inserirle.
+            </p>
+          </div>
+
           <ul className="flex flex-col gap-2">
             {accepted.map((item) => (
-              <li key={item.key} className="flex items-center gap-3">
-                <CardFace image={item.selected?.image ?? null} name={item.selected?.name ?? ""} className="h-14 w-10" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-foreground">{item.selected?.name}</p>
-                  <p className="truncate text-xs text-foreground-muted">
-                    {item.selected?.set?.name ?? "Set"}
-                    {item.selected?.localId ? ` · ${item.selected.localId}` : ""}
-                  </p>
-                </div>
+              <li
+                key={item.key}
+                className="flex items-center gap-3 rounded-[var(--radius-md)] border border-border bg-background p-2"
+              >
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  onClick={() => item.selected && setDetail({ card: candidateToCard(item.selected) })}
+                >
+                  <div className="card-radius relative aspect-[5/7] w-11 shrink-0 overflow-hidden bg-sunken">
+                    <CardImage src={item.selected?.image ?? null} name={item.selected?.name ?? ""} sizes="3rem" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-foreground">{item.selected?.name}</p>
+                    <p className="truncate text-xs text-foreground-muted">{item.selected && candidateLine(item.selected)}</p>
+                  </div>
+                </button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`Togli ${item.selected?.name ?? "carta"} dalle confermate`}
-                  onClick={() => {
-                    patch(item.key, { accepted: false });
-                    setFocusKey(item.key);
-                  }}
+                  aria-label={`Cambia ${item.selected?.name ?? "la carta"}`}
+                  title="Cambia"
+                  onClick={() => reopen(item.key)}
                 >
-                  <X className="h-4 w-4" aria-hidden />
+                  <Pencil className="h-4 w-4" aria-hidden />
                 </Button>
               </li>
             ))}
           </ul>
-        </Panel>
-      )}
 
-      {!reviewing && accepted.length === 0 && (
-        <p className="text-sm text-foreground-muted">Hai tolto tutte le carte. Scatta un’altra foto per riprovare.</p>
-      )}
+          <div className="grid gap-2 sm:grid-cols-3">
+            <DestinationButton
+              icon={<BookMarked className="h-5 w-5" aria-hidden />}
+              label="Binder esistente"
+              active={pickerOpen}
+              disabled={saving}
+              onClick={pickerOpen ? onClosePicker : onOpenPicker}
+            />
+            <DestinationButton
+              icon={<Plus className="h-5 w-5" aria-hidden />}
+              label="Nuovo binder"
+              disabled={saving}
+              onClick={onCreateBinder}
+            />
+            <DestinationButton
+              icon={<Heart className="h-5 w-5" aria-hidden />}
+              label="Wishlist"
+              active={wishlistPickerOpen}
+              disabled={saving}
+              onClick={wishlistPickerOpen ? onCloseWishlistPicker : onOpenWishlistPicker}
+            />
+          </div>
 
-      {!reviewing && accepted.length > 0 && (
-        <Panel className="flex flex-col gap-4 p-4 sm:p-5">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-foreground">Dove metterle</h2>
-            <p className="mt-1 text-sm text-foreground-muted">
-              Un binder libero o di gioco Pokémon. Quelli di espansione compaiono se tutte le carte sono del loro set.
-              I binder artista restano fuori. Oppure una wishlist, ad esempio la lista per una fiera.
-            </p>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Button variant="ember" disabled={saving} onClick={onOpenPicker}>
-              Aggiungi a un binder esistente
-            </Button>
-            <Button variant="secondary" disabled={saving} onClick={onCreateBinder}>
-              Crea un nuovo binder
-            </Button>
-            <Button variant="secondary" disabled={saving} onClick={onOpenWishlistPicker}>
-              Aggiungi a una wishlist
-            </Button>
-          </div>
           {pickerOpen && (
             <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-border bg-background p-3">
+              <p className="text-xs text-foreground-muted">
+                Binder liberi e di gioco; quelli di espansione se tutte le carte sono del loro set.
+              </p>
               {bindersLoading && <p className="text-sm text-foreground-muted">Cerco i binder compatibili…</p>}
               {bindersError && <p className="text-sm text-danger-foreground">{bindersError}</p>}
               {!bindersLoading && !bindersError && binders.length === 0 && (
@@ -201,16 +291,12 @@ export function ScanReview({
                 </Select>
               )}
               {saveError && <p className="text-sm text-danger-foreground">{saveError}</p>}
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Button variant="ember" size="sm" disabled={!binderId || saving} onClick={() => onSaveBinder(binderId)}>
-                  {saving ? "Inserisco…" : "Inserisci"}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={onClosePicker}>
-                  Annulla
-                </Button>
-              </div>
+              <Button variant="ember" disabled={!binderId || saving} onClick={() => onSaveBinder(binderId)}>
+                {saving ? "Inserisco…" : "Inserisci nel binder"}
+              </Button>
             </div>
           )}
+
           {wishlistPickerOpen && (
             <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-border bg-background p-3">
               {wishlistsLoading && <p className="text-sm text-foreground-muted">Carico le wishlist…</p>}
@@ -231,233 +317,360 @@ export function ScanReview({
                 </Select>
               )}
               {saveError && <p className="text-sm text-danger-foreground">{saveError}</p>}
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Button
-                  variant="ember"
-                  size="sm"
-                  disabled={!wishlistId || saving}
-                  onClick={() => onSaveWishlist(wishlistId)}
-                >
-                  {saving ? "Aggiungo…" : "Aggiungi"}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={onCloseWishlistPicker}>
-                  Annulla
-                </Button>
-              </div>
+              <Button variant="ember" disabled={!wishlistId || saving} onClick={() => onSaveWishlist(wishlistId)}>
+                {saving ? "Aggiungo…" : "Aggiungi alla wishlist"}
+              </Button>
             </div>
           )}
         </Panel>
       )}
+
+      {detail && (
+        <CardDetailModal card={detail.card} primaryAction={detail.action} onClose={() => setDetail(null)} />
+      )}
+    </div>
+  );
+}
+
+/** Le carte trovate nella foto: si passa dall'una all'altra, ✓ per quelle confermate. */
+function DetectionStrip({
+  items,
+  currentKey,
+  onPick,
+}: {
+  items: ReviewDetection[];
+  currentKey: string | null;
+  onPick: (item: ReviewDetection) => void;
+}) {
+  const done = items.filter((item) => item.accepted).length;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs font-medium text-foreground-muted">
+        {items.length} carte nella foto · {done === 1 ? "1 confermata" : `${done} confermate`}
+      </p>
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {items.map((item, index) => {
+          const isCurrent = item.key === currentKey;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => onPick(item)}
+              aria-current={isCurrent ? "true" : undefined}
+              aria-label={
+                item.accepted
+                  ? `Carta ${index + 1}: ${item.selected?.name ?? ""}, confermata. Tocca per rivederla`
+                  : `Carta ${index + 1}${item.selected ? `: ${item.selected.name}` : ""}`
+              }
+              className={cn(
+                "relative w-12 shrink-0 overflow-hidden rounded-[var(--radius-sm)] border-2 transition-colors",
+                isCurrent ? "border-ember" : "border-transparent",
+                item.accepted && "opacity-70",
+              )}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={item.cropUrl} alt="" className="aspect-[5/7] w-full bg-black object-cover" />
+              {item.accepted && (
+                <span className="absolute inset-0 flex items-center justify-center bg-black/45">
+                  <Check className="h-5 w-5 text-success" aria-hidden />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 function ReviewCard({
   item,
-  onSelect,
-  onAccept,
-  onAcceptAll,
+  position,
+  onOpen,
   onRemove,
 }: {
   item: ReviewDetection;
-  onSelect: (candidate: ScanCandidate) => void;
-  onAccept: () => void;
-  onAcceptAll?: () => void;
+  position: string | null;
+  onOpen: (candidate: ScanCandidate) => void;
   onRemove: () => void;
 }) {
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [results, setResults] = useState<ScanCandidate[]>([]);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const match = item.selected;
   const alternatives = item.candidates.filter((candidate) => candidate.id !== match?.id);
 
-  async function search() {
-    const q = query.trim();
-    if (q.length < 2) {
-      setSearchError("Scrivi almeno 2 lettere.");
-      return;
-    }
-    setSearching(true);
-    setSearchError(null);
-    try {
-      const page = await searchCatalogCards(q, { limit: 8 });
-      const mapped = page.items.map(toCandidate);
-      setResults(mapped);
-      if (mapped.length === 0) setSearchError("Nessuna carta trovata.");
-    } catch (error) {
-      setSearchError(error instanceof Error ? error.message : "Ricerca fallita");
-    } finally {
-      setSearching(false);
-    }
-  }
-
   return (
-    <Panel elevated className="flex flex-col gap-4 p-4">
-      <div className="grid grid-cols-2 gap-3">
+    <Panel elevated className="flex flex-col gap-5 p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="eyebrow">{position ? `Carta ${position}` : "Carta riconosciuta"}</p>
+        {item.ambiguous && alternatives.length > 0 && (
+          <Badge tone="warning">
+            <AlertTriangle className="h-3 w-3" aria-hidden />
+            Controlla la ristampa
+          </Badge>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-5">
         <figure className="flex min-w-0 flex-col gap-2">
-          <CardFace image={item.cropUrl} name="Ritaglio della foto" className="w-full" framed />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={item.cropUrl}
+            alt="La carta nella tua foto"
+            className="card-radius aspect-[5/7] w-full border border-border bg-black object-contain"
+          />
           <figcaption className="text-center text-xs text-foreground-muted">La tua foto</figcaption>
         </figure>
         <figure className="flex min-w-0 flex-col gap-2">
-          <CardFace image={match?.image ?? null} name={match?.name ?? "Nessun match"} className="w-full" framed />
+          {match ? (
+            <button
+              type="button"
+              onClick={() => onOpen(match)}
+              aria-label={`Dettagli di ${match.name}`}
+              className="group card-radius relative aspect-[5/7] w-full overflow-hidden border border-ember/40 bg-sunken shadow-md transition-transform active:scale-[0.98]"
+            >
+              <CardImage src={match.image} name={match.name} priority sizes="(min-width: 640px) 18rem, 45vw" />
+              <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-white backdrop-blur group-hover:bg-black/85">
+                <Maximize2 className="h-3 w-3" aria-hidden />
+                Dettagli
+              </span>
+            </button>
+          ) : (
+            <div className="card-radius flex aspect-[5/7] w-full items-center justify-center border border-dashed border-border-strong p-3 text-center text-xs text-foreground-muted">
+              Nessun match nel catalogo
+            </div>
+          )}
           <figcaption className="text-center text-xs text-foreground-muted">Il match</figcaption>
         </figure>
       </div>
 
-      {match ? (
+      {match && (
         <div className="flex flex-col gap-2">
-          <h2 className="font-display text-xl font-semibold text-foreground">{match.name}</h2>
+          <h2 className="font-display text-xl font-semibold leading-tight text-foreground">{match.name}</h2>
           <div className="flex flex-wrap gap-1.5">
-            {match.localId && <Badge mono>#{match.localId}</Badge>}
-            {match.lang && <Badge>{match.lang.toUpperCase()}</Badge>}
             {match.set?.name && <Badge>{match.set.name}</Badge>}
-            {match.rarity && <Badge tone="ember">{match.rarity}</Badge>}
+            {candidateNumber(match) && <Badge mono>#{candidateNumber(match)}</Badge>}
+            {hasRarity(match.rarity) && <Badge tone={rarityTone(match.rarity)}>{match.rarity}</Badge>}
+            {match.lang && <Badge>{match.lang.toUpperCase()}</Badge>}
           </div>
-          {item.ambiguous && alternatives.length > 0 && (
-            <p className="text-sm text-foreground-muted">
-              Ci sono ristampe molto simili: controlla set e numero tra gli altri match.
-            </p>
-          )}
         </div>
-      ) : (
-        <p className="text-sm text-foreground-muted">
-          Nessun match nel catalogo. Cerca la carta a mano.
-        </p>
       )}
 
       {alternatives.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs font-medium uppercase tracking-wider text-foreground-muted">Altri match</p>
-          <div className="flex gap-2 overflow-x-auto pb-1" role="listbox" aria-label="Altri match">
-            {alternatives.map((candidate) => (
-              <CandidateButton key={candidate.id} candidate={candidate} onSelect={onSelect} />
-            ))}
-          </div>
-        </div>
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold text-foreground">
+            {item.ambiguous ? "Ristampe simili: confronta set e numero" : "Oppure potrebbe essere"}
+          </h3>
+          <CandidateGrid candidates={alternatives} onOpen={onOpen} />
+        </section>
       )}
 
-      <button
-        type="button"
-        className="self-start text-sm font-medium text-accent-text underline-offset-2 hover:underline"
-        onClick={() => setSearchOpen((open) => !open)}
-      >
-        {match ? "Non è questa" : "Cerca nel catalogo"}
-      </button>
+      <CatalogSearch
+        initialQuery={match?.name ?? ""}
+        initialLang={match ? catalogLanguageOf(match.id) : "en"}
+        startOpen={!match}
+        onOpen={onOpen}
+      />
 
-      {searchOpen && (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <Input
-                label="Nome della carta"
-                value={query}
-                placeholder="Es. Reshiram"
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void search();
-                  }
-                }}
-              />
-            </div>
-            <Button variant="secondary" disabled={searching} onClick={() => void search()}>
-              <Search className="h-4 w-4" aria-hidden />
-              {searching ? "Cerco…" : "Cerca"}
-            </Button>
-          </div>
-          {searchError && <p className="text-sm text-danger-foreground">{searchError}</p>}
-          {results.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto pb-1" role="listbox" aria-label="Risultati catalogo">
-              {results.map((candidate) => (
-                <CandidateButton key={candidate.id} candidate={candidate} onSelect={onSelect} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ember" className="flex-1" disabled={!match} onClick={onAccept}>
-          {onAcceptAll ? "Aggiungi questa" : "Aggiungi"}
-        </Button>
-        {onAcceptAll && (
-          <Button variant="secondary" onClick={onAcceptAll}>
-            Aggiungi tutte
-          </Button>
-        )}
-        <Button variant="ghost" aria-label="Togli questo rilevamento" onClick={onRemove}>
+      {!match && (
+        <Button variant="ghost" size="sm" className="self-start" onClick={onRemove}>
           <Trash2 className="h-4 w-4" aria-hidden />
+          Non è una carta, scartala
         </Button>
-      </div>
+      )}
     </Panel>
   );
 }
 
-function CandidateButton({
-  candidate,
-  onSelect,
+/** Ricerca a mano nel catalogo, partendo dal nome del match: trova le altre espansioni. */
+function CatalogSearch({
+  initialQuery,
+  initialLang,
+  startOpen,
+  onOpen,
 }: {
-  candidate: ScanCandidate;
-  onSelect: (candidate: ScanCandidate) => void;
+  initialQuery: string;
+  initialLang: CatalogLanguage;
+  startOpen: boolean;
+  onOpen: (candidate: ScanCandidate) => void;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  const [query, setQuery] = useState(initialQuery);
+  const [lang, setLang] = useState<CatalogLanguage>(initialLang);
+  const [state, setState] = useState<{
+    key: string;
+    results: ScanCandidate[];
+    error: string | null;
+  } | null>(null);
+  const q = query.trim();
+  const searchKey = `${lang}|${q}`;
+  const searching = open && q.length >= 2 && state?.key !== searchKey;
+
+  useEffect(() => {
+    if (!open || q.length < 2) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      searchCatalogCards(q, { limit: 12, lang })
+        .then((page) => {
+          if (cancelled) return;
+          const results = page.items.map((result) => resultToCandidate(result, lang));
+          setState({ key: searchKey, results, error: results.length === 0 ? "Nessuna carta trovata." : null });
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setState({
+            key: searchKey,
+            results: [],
+            error: error instanceof Error ? error.message : "Ricerca non riuscita",
+          });
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, q, lang, searchKey]);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex items-center gap-2 self-start rounded-[var(--radius-md)] text-sm font-medium text-accent-text underline-offset-2 hover:underline"
+      >
+        <Search className="h-4 w-4" aria-hidden />
+        Non è nessuna di queste? Cerca nel catalogo
+      </button>
+    );
+  }
+
+  const shown = state?.key === searchKey ? state : null;
+  return (
+    <section className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-border bg-background p-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-end gap-2">
+        <Input
+          label="Cerca la carta"
+          value={query}
+          placeholder="Nome, espansione o numero"
+          autoFocus={!startOpen}
+          enterKeyHint="search"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <Select label="Lingua" value={lang} onChange={(event) => setLang(event.target.value as CatalogLanguage)}>
+          {CATALOG_LANGUAGES.map((code) => (
+            <option key={code} value={code}>
+              {CATALOG_LANGUAGE_INFO[code].code}
+            </option>
+          ))}
+        </Select>
+      </div>
+      {q.length < 2 && <p className="text-xs text-foreground-muted">Scrivi almeno 2 lettere.</p>}
+      {searching && (
+        <p className="text-xs text-foreground-muted" role="status">
+          Cerco…
+        </p>
+      )}
+      {shown?.error && <p className="text-sm text-foreground-muted">{shown.error}</p>}
+      {shown && shown.results.length > 0 && <CandidateGrid candidates={shown.results} onOpen={onOpen} />}
+    </section>
+  );
+}
+
+function CandidateGrid({
+  candidates,
+  onOpen,
+}: {
+  candidates: ScanCandidate[];
+  onOpen: (candidate: ScanCandidate) => void;
+}) {
+  return (
+    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+      {candidates.map((candidate) => (
+        <li key={candidate.id}>
+          <button
+            type="button"
+            onClick={() => onOpen(candidate)}
+            className="flex w-full flex-col gap-1 rounded-[var(--radius-md)] p-1 text-left transition-colors hover:bg-surface-hover active:scale-[0.98]"
+          >
+            <div className="card-radius relative aspect-[5/7] w-full overflow-hidden bg-sunken">
+              <CardImage src={candidate.image} name={candidate.name} sizes="(min-width: 640px) 9rem, 30vw" />
+            </div>
+            <span className="truncate text-[11px] font-medium text-foreground-secondary">
+              {candidate.set?.name ?? candidate.name}
+            </span>
+            <span className="truncate font-mono text-[10px] text-foreground-muted">
+              {[candidateNumber(candidate) && `#${candidateNumber(candidate)}`, candidate.lang?.toUpperCase()]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DestinationButton({
+  icon,
+  label,
+  active = false,
+  disabled,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  active?: boolean;
+  disabled: boolean;
+  onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      role="option"
-      aria-selected={false}
-      onClick={() => onSelect(candidate)}
-      className="w-16 shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-border bg-background transition-colors hover:border-border-strong"
+      disabled={disabled}
+      aria-expanded={active}
+      onClick={onClick}
+      className={cn(
+        "flex items-center gap-3 rounded-[var(--radius-md)] border px-3 py-3 text-left text-sm font-medium transition-colors disabled:opacity-50 sm:flex-col sm:items-center sm:py-4 sm:text-center",
+        active
+          ? "border-ember/50 bg-ember-soft text-foreground"
+          : "border-border bg-background text-foreground-secondary hover:border-border-strong hover:text-foreground",
+      )}
     >
-      <CardFace image={candidate.image} name={candidate.name} className="w-full" />
+      <span className={active ? "text-ember" : "text-foreground-muted"}>{icon}</span>
+      {label}
     </button>
   );
 }
 
-function CardFace({
-  image,
-  name,
-  className = "",
-  framed = false,
-}: {
-  image: string | null;
-  name: string;
-  className?: string;
-  framed?: boolean;
-}) {
-  return (
-    <div
-      className={`flex aspect-[63/88] items-center justify-center overflow-hidden bg-black ${
-        framed ? "rounded-[var(--radius-md)] border border-border" : ""
-      } ${className}`}
-    >
-      {image ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt={name} onError={showImageFallback} className="h-full w-full object-contain" />
-      ) : (
-        <span className="px-2 text-center text-[10px] text-foreground-muted">{name}</span>
-      )}
-    </div>
-  );
+function candidateNumber(candidate: ScanCandidate) {
+  return candidate.localId || cardNumber({ id: candidate.id, set: candidate.set });
 }
 
-function toCandidate(result: {
-  id: string;
-  name: string;
-  image: string | null;
-  set?: { id: string; name: string } | null;
-}): ScanCandidate {
+function candidateLine(candidate: ScanCandidate) {
+  const number = candidateNumber(candidate);
+  return [candidate.set?.name ?? "Set", number && `#${number}`].filter(Boolean).join(" · ");
+}
+
+/** Per il dettaglio: rarità, PS e tipi arrivano dal catalogo all'apertura. */
+function candidateToCard(candidate: ScanCandidate): FeaturedCard {
+  return {
+    id: candidate.id,
+    name: candidate.name,
+    image: candidate.image,
+    rarity: "",
+    hp: null,
+    types: [],
+    set: candidate.set ?? { id: "", name: "—" },
+  };
+}
+
+function resultToCandidate(result: CardSearchResult, lang: CatalogLanguage): ScanCandidate {
   return {
     id: result.id,
     name: result.name,
     image: result.image,
-    localId: "",
+    localId: cardNumber({ id: result.id, set: result.set }) ?? "",
     rarity: "",
     set: result.set ?? null,
-    // La ricerca manuale usa il catalogo inglese.
-    lang: "en",
+    lang,
     confidence: 1,
   };
 }
