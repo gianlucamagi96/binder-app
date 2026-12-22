@@ -5,6 +5,7 @@
 // ("<espansione>-<numero>"), così binder, wishlist e collezione li trattano
 // come le altre carte.
 import { cardtraderImage, fallbackCardImage, pokecottageImage } from './card-images';
+import { catalogRarity } from './card-rarity';
 import type { CatalogLanguage } from './catalog-language';
 import { JA_SUPPLEMENT_SETS } from './ja-supplement.data';
 import type { SupplementSetRow } from './supplement-row';
@@ -130,7 +131,9 @@ function parse(set: SupplementSetRow, lang: CatalogLanguage): SupplementSet {
           lang,
           `${set.id}-${localId}`,
         ),
-        rarity: rarity ?? '',
+        // Quella della fonte o, se manca, quella ricavata da un'altra fonte;
+        // nelle espansioni di TCGdex con i nomi di TCGdex.
+        rarity: catalogRarity({ lang, setId: set.id, localId, rarity, tcgdexSet: set.extendsTcgdex }),
         hp: hp ? Number(hp) : null,
         types: types ? types.split(',') : [],
       };

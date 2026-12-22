@@ -33,6 +33,24 @@ in tutte le lingue del catalogo: `pikachu kanda`, `charizard sar`, `fuoco fase 2
   i tool MCP `tag_card` e `untag_card`). Li cerca solo lui; nella ricerca valgono più dei tag
   automatici.
 
+## Rarità delle carte
+
+- **Pagine delle espansioni:** rarità e tipi delle carte di TCGdex vengono dagli stessi attributi
+  dei tag, così il filtro per rarità e tipo c'è in tutte le espansioni.
+- **Rarità mancanti:** TCGdex non indica la rarità di molte carte giapponesi oltre l'elenco
+  principale (AR, SR, SAR, UR) e il sito taiwanese non la pubblica. Le rarità ricavate sono in
+  `apps/backend/src/catalog/rarity-fills.data.ts`, generato da
+  `node scripts/generate-rarity-fills.js`:
+  - giapponese: il simbolo di [type-null/PTCG-database](https://github.com/type-null/PTCG-database)
+    (MIT) della carta con lo stesso codice, numero e nome;
+  - cinese tradizionale: la rarità della carta giapponese con lo stesso codice e numero, solo se PS
+    e tipi coincidono in quasi tutta l'espansione. Le promo restano fuori, perché hanno una
+    numerazione diversa.
+- **Nomi:** nelle espansioni di TCGdex i simboli si mostrano con i nomi di TCGdex ("SAR" →
+  "Special illustration rare"); nelle altre restano i simboli stampati.
+- **Senza rarità di proposito:** mazzi, promo, kit allenatore, McDonald's e le carte base delle
+  espansioni high class giapponesi non hanno una rarità stampata, e restano senza.
+
 ## Connettore MCP per Claude e ChatGPT
 
 Il backend espone un server MCP remoto (Streamable HTTP, senza stato) su un unico endpoint:

@@ -7,6 +7,16 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const TCGdex = require('@tcgdex/sdk').default;
 
+// Simbolo di rarità stampato sulla carta; i codici dal significato incerto restano vuoti.
+const TYPE_NULL_RARITY = {
+  rare_c_c: 'C', rare_c: 'C', rare_c2: 'C',
+  rare_u_c: 'U', rare_u: 'U', rare_u2: 'U',
+  rare_r_c: 'R', rare_r: 'R',
+  rare_rr: 'RR', rare_sr_c: 'SR', rare_ar: 'AR', rare_sar: 'SAR', rare_ur_c: 'UR',
+  rare_hr: 'HR', rare_s_2: 'S', rare_ssr: 'SSR', rare_chr: 'CHR', rare_csr: 'CSR',
+  rare_tr: 'TR', rare_ma: 'MA', rare_MUR: 'MUR', prismstar: 'プリズムスター', hikaru: 'ひかる',
+};
+
 const sameName = (value) => String(value ?? '').normalize('NFKC').replace(/\s+/g, '');
 const numberKey = (value) => String(value).replace(/^0+(?=\d)/, '').toLowerCase();
 const quoted = (value) => /「(.+?)」/.exec(value ?? '')?.[1] ?? null;
@@ -200,6 +210,7 @@ async function japaneseCards() {
 }
 
 module.exports = {
+  TYPE_NULL_RARITY,
   dictionaryName,
   englishKey,
   japaneseCards,

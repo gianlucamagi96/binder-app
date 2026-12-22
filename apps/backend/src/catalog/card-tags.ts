@@ -6,12 +6,9 @@
 // Ogni tag ha sinonimi in italiano, inglese, giapponese e cinese: sono le
 // parole che lo cercano dalla barra di ricerca ("pikachu kanda", "sar fuoco").
 import type { CatalogLanguage } from './catalog-language';
-import {
-  CARD_ATTRIBUTES,
-  CARD_ILLUSTRATORS,
-  CARD_RARITIES,
-  SPECIES_DEX,
-} from './card-attributes.data';
+import { CARD_ILLUSTRATORS, CARD_RARITIES, SPECIES_DEX } from './card-attributes.data';
+import { attributesOf } from './card-attributes';
+import { filledRarity } from './card-rarity';
 import { normalizeText } from './card-search';
 
 export type CardTagGroup =
@@ -375,32 +372,6 @@ const ILLUSTRATOR_STOPWORDS = new Set([
   'creatures',
 ]);
 
-const TAG_GROUP_FOR_LANG: Record<CatalogLanguage, string> = {
-  en: 'intl',
-  it: 'intl',
-  ja: 'asia',
-  'zh-tw': 'asia',
-  'zh-cn': 'zh-cn',
-};
-
-const parsedSets = new Map<string, Map<string, string>>();
-
-/** Riga di attributi di una carta (id senza prefisso di lingua), se nota. */
-function attributesOf(lang: CatalogLanguage, setId: string, localId: string): string | undefined {
-  const group = TAG_GROUP_FOR_LANG[lang];
-  const key = `${group}\u0000${setId}`;
-  let set = parsedSets.get(key);
-  if (!set) {
-    set = new Map();
-    for (const line of (CARD_ATTRIBUTES[group]?.[setId] ?? '').split('\n')) {
-      const cut = line.indexOf('|');
-      if (cut > 0) set.set(line.slice(0, cut), line.slice(cut + 1));
-    }
-    parsedSets.set(key, set);
-  }
-  return set.get(localId);
-}
-
 export type CardTagSource = {
   lang: CatalogLanguage;
   /** Id TCGdex-style senza prefisso di lingua ("sv3pt5-25"). */
@@ -457,7 +428,11 @@ export function cardTagKeys(source: CardTagSource): string[] {
     for (const letter of types ?? '') if (TYPE_LETTERS[letter]) keys.add(`type:${TYPE_LETTERS[letter]}`);
     add(STAGES[stage]);
     add(SUFFIXES[suffix]);
-    if (rarity) add(RARITIES[(CARD_RARITIES[Number(rarity)] ?? '').toLowerCase()]);
+    // Senza rarità su TCGdex: quella ricavata da un'altra fonte (simbolo stampato).
+    const rarityName = rarity
+      ? (CARD_RARITIES[Number(rarity)] ?? '')
+      : (filledRarity(source.lang, setId, source.localId) ?? '');
+    if (rarityName) add(RARITIES[rarityName.toLowerCase()]);
     for (const id of (dexIds ?? '').split(',')) if (id) dex.add(Number(id));
     if (illustratorIndex) illustrator = CARD_ILLUSTRATORS[Number(illustratorIndex)] ?? '';
     if (regulation && DEFINITIONS[`reg:${regulation}`]) keys.add(`reg:${regulation}`);

@@ -66,6 +66,8 @@ import {
 } from './catalog-supplement';
 import { setLogo, withLogo } from './set-logos';
 import { cardTagKeys, describeTags, tagTerms, type CardTag } from './card-tags';
+import { attributeTypes } from './card-attributes';
+import { catalogRarity } from './card-rarity';
 
 const CACHE_TTL_SECONDS = 60 * 60 * 12; // 12 ore: espansioni/carte cambiano raramente
 const SEARCH_CACHE_TTL_SECONDS = 60 * 60; // 1 ora: utile per query ripetute (Ctrl+K)
@@ -143,6 +145,25 @@ function supplementCardDto(
 }
 
 const localIdOf = (appId: string) => appId.slice(appId.lastIndexOf('-') + 1);
+
+/** Numero della carta nell'espansione, dall'id dell'app ("ja:SV7-094" → "094"). */
+function localIdIn(appId: string, setId: string) {
+  const id = parseCatalogId(appId).id;
+  return id.startsWith(`${setId}-`) ? id.slice(setId.length + 1) : localIdOf(id);
+}
+
+/**
+ * Carta di TCGdex con la rarità del catalogo: TCGdex a volte non la indica
+ * (vedi card-rarity.ts) e il dettaglio di un'espansione non la carica affatto,
+ * come i tipi, che allora vengono dagli attributi di TCGdex.
+ */
+function withCatalogAttributes(card: FeaturedCardDto, lang: CatalogLanguage): FeaturedCardDto {
+  const setId = card.set.id;
+  const localId = localIdIn(card.id, setId);
+  const rarity = catalogRarity({ lang, setId, localId, rarity: card.rarity, tcgdexSet: true });
+  const types = card.types.length ? card.types : attributeTypes(lang, setId, localId);
+  return rarity === card.rarity && types === card.types ? card : { ...card, rarity, types };
+}
 
 const EXCLUDED_SERIES_SET = new Set(EXCLUDED_SERIES);
 
@@ -333,7 +354,10 @@ export class TcgdexService {
     const cacheKey = languageCacheKey(`catalog:expansion:detail:v8:${setId}`, lang);
     const cached = await this.redis.getJSON<ExpansionDetailDto>(cacheKey);
     if (cached) {
-      return this.localizeExpansionDetail(this.withSupplementCards(cached, supplement, lang), lang);
+      return this.localizeExpansionDetail(
+        this.withSupplementCards(this.withCardAttributes(cached, lang), supplement, lang),
+        lang,
+      );
     }
 
     const set = await this.clients[lang].set.get(setId);
@@ -358,7 +382,15 @@ export class TcgdexService {
     };
 
     await this.redis.setJSON(cacheKey, dto, CACHE_TTL_SECONDS);
-    return this.localizeExpansionDetail(this.withSupplementCards(dto, supplement, lang), lang);
+    return this.localizeExpansionDetail(
+      this.withSupplementCards(this.withCardAttributes(dto, lang), supplement, lang),
+      lang,
+    );
+  }
+
+  // Rarità e tipi delle carte di TCGdex (dopo la cache: dipendono dai dati del codice).
+  private withCardAttributes(dto: ExpansionDetailDto, lang: CatalogLanguage): ExpansionDetailDto {
+    return { ...dto, cards: dto.cards.map((card) => withCatalogAttributes(card, lang)) };
   }
 
   // Espansione TCGdex con le carte del supplemento che le mancano (dopo la
@@ -499,7 +531,7 @@ export class TcgdexService {
     const cacheKey = `catalog:card:v8:${appId}`;
     const cached = await this.redis.getJSON<FeaturedCardDto>(cacheKey);
     if (cached) {
-      return localizeCard(cached, ref.lang);
+      return localizeCard(withCatalogAttributes(cached, ref.lang), ref.lang);
     }
 
     const card = await this.clients[ref.lang].card.get(ref.id);
@@ -518,7 +550,7 @@ export class TcgdexService {
     };
 
     await this.redis.setJSON(cacheKey, dto, CACHE_TTL_SECONDS);
-    return localizeCard(dto, ref.lang);
+    return localizeCard(withCatalogAttributes(dto, ref.lang), ref.lang);
   }
 
   // Riepilogo di un'espansione con l'elenco carte (id/localId/name), usato

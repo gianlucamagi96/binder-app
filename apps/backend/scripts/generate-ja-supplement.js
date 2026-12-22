@@ -31,6 +31,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const TCGdex = require('@tcgdex/sdk').default;
+const { TYPE_NULL_RARITY } = require('./supplement-common');
 
 const OUT = path.join(__dirname, '..', 'src', 'catalog', 'ja-supplement.data.ts');
 const REPO = 'https://github.com/type-null/PTCG-database.git';
@@ -45,15 +46,7 @@ const MIN_AGREEMENT = 0.5;
 // Quota di carte dello stesso prodotto perché il suo nome valga per la cartella.
 const SINGLE_PRODUCT = 0.8;
 
-// Simbolo di rarità stampato sulla carta; i codici dal significato incerto restano vuoti.
-const RARITY = {
-  rare_c_c: 'C', rare_c: 'C', rare_c2: 'C',
-  rare_u_c: 'U', rare_u: 'U', rare_u2: 'U',
-  rare_r_c: 'R', rare_r: 'R',
-  rare_rr: 'RR', rare_sr_c: 'SR', rare_ar: 'AR', rare_sar: 'SAR', rare_ur_c: 'UR',
-  rare_hr: 'HR', rare_s_2: 'S', rare_ssr: 'SSR', rare_chr: 'CHR', rare_csr: 'CSR',
-  rare_tr: 'TR', rare_ma: 'MA', rare_MUR: 'MUR', prismstar: 'プリズムスター', hikaru: 'ひかる',
-};
+const RARITY = TYPE_NULL_RARITY;
 
 const sameName = (value) => String(value ?? '').normalize('NFKC').replace(/\s+/g, '');
 const numberKey = (value) => String(value).replace(/^0+(?=\d)/, '').toLowerCase();
