@@ -306,8 +306,9 @@ export default function ExpansionDetailPage() {
 
       {expansion && cards.length > 0 && (
         <section className="flex flex-col gap-5" aria-label="Carte dell'espansione">
+          {/* Sopra i bottoni delle carte (z-10), sotto la barra dell'app (z-20). */}
           <div
-            className="sticky z-10 -mx-4 flex flex-col gap-3 border-b border-border/80 bg-background/85 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10"
+            className="sticky z-[15] -mx-4 flex flex-col gap-3 border-b border-border/80 bg-background/85 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 xl:-mx-10 xl:px-10"
             style={{ top: "calc(var(--topbar-h) + env(safe-area-inset-top))" }}
           >
             <div className="flex flex-wrap items-center gap-2">
